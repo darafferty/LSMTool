@@ -384,7 +384,9 @@ deps = [
     { replace = "ref", of = [ "dependency-groups", "tests" ], extend = true }
 ]
 extras = [ "tests" ]
-set_env = { LANGUAGE = "en_US", LC_ALL = "en_US.UTF-8", PYTHONWARNINGS = "default::DeprecationWarning", PYTEST_XDIST_AUTO_NUM_WORKERS = "4" }
+# EVERYBEAM_DATADIR: the EveryBeam wheel looks for its data files in the
+# directory it was built in, instead of where they are installed.
+set_env = { LANGUAGE = "en_US", LC_ALL = "en_US.UTF-8", PYTHONWARNINGS = "default::DeprecationWarning", PYTEST_XDIST_AUTO_NUM_WORKERS = "4", EVERYBEAM_DATADIR = "{env_dir}{/}share{/}everybeam" }
 commands = [
     [ "python", "--version" ],
     [
