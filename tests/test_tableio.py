@@ -196,6 +196,63 @@ def test_skymodelreader_headeronly(tmp_path):
     assert len(table) == 0
 
 
+@pytest.mark.skipif(tableio._skymodel is None, reason="Native reader not built")
+def test_native_makesourcedb_reader(tmp_path, monkeypatch):
+    path = tmp_path / "sources.sky"
+    path.write_text(
+        "# Sky model\n"
+        "# (Name, Type, Patch, Ra, Dec, I, Q=0.25, SpectralIndex='[-0.7]')"
+        " = format\n"
+        ", , north, 10:00:00, +42.00.00\n"
+        "α, POINT, north, -00:30:00, +95.30.00, 2.5, ,\n"
+        "b, GAUSSIAN, north, 10:00:00, +43.00.00, 1, 0.5, [-0.8, 0.1]\n"
+        "c, POINT, north, 11:00:00, +43.00.00, 1, , []\n"
+        "d, POINT, north, 11:00:00, +43.00.00, nan\n",
+        encoding="utf-8",
+    )
+    expected = tableio._read_skymodel_python(path)
+
+    def fail_if_called(*_args):
+        pytest.fail("The Python reader was called for a supported sky model")
+
+    monkeypatch.setattr(tableio, "_read_skymodel_python", fail_if_called)
+    actual = Table.read(path, format="makesourcedb")
+    assert actual.colnames == expected.colnames
+    assert actual.meta == expected.meta
+    for name in actual.colnames:
+        new, old = actual[name], expected[name]
+        assert new.unit == old.unit
+        assert new.dtype == old.dtype
+        mask = np.ma.getmaskarray(old)
+        np.testing.assert_array_equal(np.ma.getmaskarray(new), mask)
+        compare = (
+            np.testing.assert_allclose
+            if new.dtype.kind == "f"
+            else np.testing.assert_array_equal
+        )
+        compare(np.asarray(new)[~mask], np.asarray(old)[~mask])
+    assert actual["Q"].fill_value == 0.25
+    assert actual["SpectralIndex"].mask.tolist() == [
+        [False, True],
+        [False, False],
+        [False, True],
+    ]
+    assert len(SkyModel(str(path))) == len(expected)
+
+
+@pytest.mark.skipif(tableio._skymodel is None, reason="Native reader not built")
+def test_makesourcedb_reader_falls_back_for_mixed_ra(tmp_path):
+    path = tmp_path / "mixed.sky"
+    path.write_text(
+        "FORMAT = Name, Type, Ra, Dec, I\n"
+        "a, POINT, 02:00:00, 10.0, 1\n"
+        "b, POINT, 2, 10.0, 1\n",
+        encoding="utf-8",
+    )
+    actual = Table.read(path, format="makesourcedb")
+    np.testing.assert_allclose(actual["Ra"], [30, 30])
+
+
 def test_lsm_skymodel_read_incomplete_spectral_index(
     lsm_skymodel_partial_spectral_index,
     expected_lsm_skymodel_partial_spectral_index,
