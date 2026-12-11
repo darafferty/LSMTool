@@ -77,15 +77,24 @@ or with `SoFiA-2` as extra:
     pip install lsmtool[sofia] git+https://git.astron.nl/RD/LSMTool.git
 ```
 
+### Build from source
+
+Source builds use a C++20 compiler and Python development headers to build
+the native sky model reader. Use this command for a compiler-free installation
+with the Python reader.
+
+```sh
+pip install . -Ccmake.define.BUILD_SKYMODEL=OFF
+```
+
 ### Install a faster mean-shift grouping algorithm
-If you have a C++11-compliant compiler, you can build a faster
-version of the mean shift grouping algorithm by compiling it
-yourself:
+
+Enable the optional C++ mean-shift grouping algorithm when installing from
+source.
 ```
     git clone https://git.astron.nl/RD/LSMTool.git
     cd LSMTool
-    sed -Ei 's/^(BUILD_EXTENSIONS = ).*/\1"ON"/' pyproject.toml
-    pip install .
+    pip install . -Ccmake.define.BUILD_EXTENSIONS=ON
 ```
 Note that the C++ version will give slightly different results compared to the
 Python version, but such differences are not expected to be important
