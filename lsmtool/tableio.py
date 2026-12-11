@@ -1,6 +1,6 @@
 """
 Defines astropy.table reader and writer functions for the following formats
-  - makesourcedb/BBS (reader and writer)
+  - makesourcedb sky models (reader and writer)
   - ds9 (writer only)
   - kvis (writer only)
 """
@@ -29,6 +29,11 @@ from astropy.table import Column, MaskedColumn, Table
 from packaging.version import Version
 
 from .operations_lib import normalize_ra_dec
+
+try:
+    from . import _skymodel
+except ImportError:
+    _skymodel = None
 
 
 # Define the valid columns here as dictionaries. The entry key is the lower-case
@@ -247,6 +252,61 @@ def skyModelReader(fileName, header_start=0):
     table : astropy.table.Table
 
     """
+    if (
+        _skymodel is not None
+        and isinstance(fileName, (str, bytes, os.PathLike))
+        and isinstance(header_start, int)
+        and header_start == 0
+    ):
+        try:
+            return _read_skymodel_native(fileName)
+        except (ValueError, _skymodel.ReadError) as error:
+            logging.getLogger("LSMTool.Load").debug(
+                "Using Python sky model reader: %s", error
+            )
+    return _read_skymodel_python(fileName, header_start)
+
+
+def _read_skymodel_native(fileName):
+    log = logging.getLogger("LSMTool.Load")
+    columns, (_, _, defaults, meta), patches, skipped = _skymodel.read_columns(
+        os.fsencode(fileName), processFormatString, u.hourangle.to(u.deg)
+    )
+    for _ in range(skipped):
+        log.warning(
+            "One or more NaNs found in the sky model. Sources and "
+            "patches with NaNs will be ignored."
+        )
+    if not len(columns[0][1]):
+        log.warning(
+            "Sky model contains no sources. Check that it is a valid skymodel for this dataset"
+        )
+        return makeEmptyTable()
+
+    table_columns = []
+    for (name, values, mask), fill in zip(columns, defaults):
+        unit = ALLOWED_COLUMN_UNITS[name.lower()]
+        if mask is None:
+            column = Column(values, name=name, unit=unit, copy=False)
+        else:
+            column = MaskedColumn(
+                values, mask=mask, name=name, unit=unit, copy=False
+            )
+            column.set_fill_value(0.0 if name == "SpectralIndex" else fill)
+        table_columns.append(column)
+    if patches:
+        positions = Angle(list(patches.values()), unit="degree")
+        meta.update(
+            (name, list(position)) for name, position in zip(patches, positions)
+        )
+    table = Table(table_columns, meta=meta, copy=False)
+    table["Ra"].format = raformat
+    table["Dec"].format = decformat
+    table["I"].format = fluxformat
+    return table
+
+
+def _read_skymodel_python(fileName, header_start=0):
     log = logging.getLogger("LSMTool.Load")
 
     # Open the input file
@@ -398,7 +458,7 @@ def createTable(outlines, metaDict, colNames, colDefaults):
                     specMask = [False] * len(specEntry)
             except:
                 # No entry in table, so use default value
-                specEntry = colDefaults[colNames.index("SpectralIndex")]
+                specEntry = colDefaults[colNames.index("SpectralIndex")].copy()
                 specMask = [False] * len(specEntry)
             while len(specEntry) < maxLen:
                 # Add masked values to any entries that are too short
