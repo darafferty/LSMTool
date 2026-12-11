@@ -336,12 +336,8 @@ def _read_skymodel_python(fileName, header_start=0):
 
     # Split the source lines into fields, and collect the patch positions
     log.debug("Reading file...")
-    rows = []
     patches = []
-    for line in lines:
-        colLines = _splitLine(line, metaDict, colNames, patches)
-        if colLines is not None:
-            rows.append(colLines)
+    rows = _splitLines(lines, metaDict, colNames, patches)
     _addPatchPositions(patches, metaDict)
 
     # Handle empty skymodels
@@ -355,11 +351,7 @@ def _read_skymodel_python(fileName, header_start=0):
     # astropy handles specially, but _tableFromRows does not. That includes
     # lines that start with "[": removing the brackets of a spectral index
     # may turn them into lines that start with "#", which astropy ignores.
-    if (
-        _hasSpecialCharacters(text)
-        or text.startswith("[")
-        or "\n[" in text
-    ):
+    if _hasSpecialCharacters(text) or text.startswith("[") or "\n[" in text:
         outlines = [",".join(row) for row in rows]
         outlines.append("\n")  # needed in case of single-line sky models
         return _createTable(None, metaDict, colNames, colDefaults, outlines)
@@ -901,10 +893,7 @@ def _splitLine(line, metaDict, colNames, patches=None):
     Split a makesourcedb line into its fields.
 
     This does the work of :func:`processLine`, but returns the list of fields
-    instead of joining them again. Patch lines are added to ``metaDict``. If
-    ``patches`` is a list, the patch position strings are appended to it
-    instead, as ``(name, ra, dec)``, so that they can be converted in one go
-    by :func:`_addPatchPositions`.
+    instead of joining them again. See :func:`_splitLines`.
 
     Returns
     -------
@@ -912,61 +901,140 @@ def _splitLine(line, metaDict, colNames, patches=None):
         The fields of a source line, padded to the number of columns, or
         None if the line is not a source line.
     """
-    # Ignore format line and comments
-    if line.startswith("#") or line[:6].lower().startswith("format"):
-        return None
+    rows = _splitLines([line], metaDict, colNames, patches)
+    return rows[0] if rows else None
 
-    # Check for SpectralIndex entries, which are unreadable as they use
-    # the same separator for multiple orders as used for the columns
-    line = line.strip("\n")
-    if "[" in line:
-        a = _SPECTRAL_INDEX_REGEX.search(line)
-        if a is not None:
-            b = line[a.start(): a.end()]
-            c = b.strip("[]")
-            if "," in c:
-                c = c.replace(",", ";")
-            line = line.replace(b, c)
-    colLines = line.split(",")
 
-    # Skip empty lines (all fields are blank)
-    if not line.replace(",", "").strip():
-        return None
+# The characters that str.strip() removes (those for which str.isspace() is
+# True), and a comma. A line consists of blank fields only if stripping these
+# characters leaves nothing.
+_BLANK_LINE_CHARACTERS = "".join(
+    map(
+        chr,
+        [
+            *range(0x09, 0x0E),
+            *range(0x1C, 0x21),
+            0x85,
+            0xA0,
+            0x1680,
+            *range(0x2000, 0x200B),
+            0x2028,
+            0x2029,
+            0x202F,
+            0x205F,
+            0x3000,
+        ],
+    )
+) + ","
 
-    # Check for 'nan' in any column except string columns (indicated by 'N/A' in
-    # the defaults dict). No column can contain 'nan' if the line doesn't.
-    if "nan" in line:
-        for name in colNames:
-            indx = colNames.index(name)
-            if (
-                ALLOWED_COLUMN_DEFAULTS[name.lower()] != "N/A"
-                and indx < len(colLines)
-                and "nan" in colLines[indx]
+
+def _splitLines(lines, metaDict, colNames, patches=None):
+    """
+    Split makesourcedb lines into their fields.
+
+    Patch lines are added to ``metaDict``. If ``patches`` is a list, the patch
+    position strings are appended to it instead, as ``(name, ra, dec)``, so
+    that they can be converted in one go by :func:`_addPatchPositions`.
+
+    Parameters
+    ----------
+    lines : list of str
+        Lines of the sky model
+    metaDict : dict
+        Meta data
+    colNames : list of str
+        Column names
+    patches : list, optional
+        List to which the patch positions are appended
+
+    Returns
+    -------
+    rows : list of list of str
+        The fields of each source line, padded to the number of columns.
+    """
+    rows = []
+    nCols = len(colNames)
+    nameIndx = None
+    nanIndices = None
+    for line in lines:
+        # Ignore format line and comments. Only "F" and "f" are lower-cased
+        # to a string that starts with "f".
+        first = line[:1]
+        if first == "#" or (
+            first in "fF" and line[:6].lower().startswith("format")
+        ):
+            continue
+
+        # Check for SpectralIndex entries, which are unreadable as they use
+        # the same separator for multiple orders as used for the columns
+        line = line.strip("\n")
+        start = line.find("[")
+        if start >= 0:
+            if "\n" in line:
+                # The regex does not match across line breaks
+                a = _SPECTRAL_INDEX_REGEX.search(line)
+                if a is not None:
+                    b = line[a.start(): a.end()]
+                    c = b.strip("[]")
+                    if "," in c:
+                        c = c.replace(",", ";")
+                    line = line.replace(b, c)
+            else:
+                # Without line breaks, the greedy regex matches from the
+                # first "[" to the last "]", which occurs only once.
+                end = line.rfind("]") + 1
+                if end > start:
+                    c = line[start:end].strip("[]").replace(",", ";")
+                    line = line[:start] + c + line[end:]
+        colLines = line.split(",")
+
+        # Skip empty lines (all fields are blank)
+        if not line.strip(_BLANK_LINE_CHARACTERS):
+            continue
+
+        # Check for 'nan' in any column except string columns (indicated by
+        # 'N/A' in the defaults dict). No column can contain 'nan' if the
+        # line doesn't.
+        if "nan" in line:
+            if nanIndices is None:
+                nanIndices = [
+                    colNames.index(name)
+                    for name in colNames
+                    if ALLOWED_COLUMN_DEFAULTS[name.lower()] != "N/A"
+                ]
+            if any(
+                indx < len(colLines) and "nan" in colLines[indx]
+                for indx in nanIndices
             ):
                 logging.getLogger("LSMTool.Load").warning(
                     "One or more NaNs found in the sky model. Sources and "
                     "patches with NaNs will be ignored."
                 )
-                return None
+                continue
 
-    # Check for patch lines as any line with an empty Name entry. If found,
-    # store patch positions in the table meta data.
-    nameIndx = colNames.index("Name")
-    if colLines[nameIndx].strip() == "":
-        if len(colLines) > 4:
-            patchName = colLines[colNames.index("Patch")].strip()
-            patchRA = colLines[colNames.index("Ra")].strip()
-            patchDec = colLines[colNames.index("Dec")].strip()
-            if patches is None:
-                _addPatchPositions([(patchName, patchRA, patchDec)], metaDict)
-            else:
-                patches.append((patchName, patchRA, patchDec))
-        return None
+        # Check for patch lines as any line with an empty Name entry. If
+        # found, store patch positions in the table meta data.
+        if nameIndx is None:
+            nameIndx = colNames.index("Name")
+        if colLines[nameIndx].strip() == "":
+            if len(colLines) > 4:
+                patchName = colLines[colNames.index("Patch")].strip()
+                patchRA = colLines[colNames.index("Ra")].strip()
+                patchDec = colLines[colNames.index("Dec")].strip()
+                if patches is None:
+                    _addPatchPositions(
+                        [(patchName, patchRA, patchDec)], metaDict
+                    )
+                else:
+                    patches.append((patchName, patchRA, patchDec))
+            continue
 
-    while len(colLines) < len(colNames):
-        colLines.append(" ")
+        missing = nCols - len(colLines)
+        if missing > 0:
+            colLines.extend([" "] * missing)
+        rows.append(colLines)
 
-    return colLines
+    return rows
 
 
 def _addPatchPositions(patches, metaDict):
