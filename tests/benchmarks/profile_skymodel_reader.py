@@ -34,12 +34,18 @@ def assert_tables_equal(expected, actual):
     for name in expected.colnames:
         exp, act = expected[name], actual[name]
         where = f"column {name!r}"
-        assert exp.dtype == act.dtype, f"{where}: dtype {exp.dtype} != {act.dtype}"
+        assert exp.dtype == act.dtype, (
+            f"{where}: dtype {exp.dtype} != {act.dtype}"
+        )
         assert exp.unit == act.unit, f"{where}: unit {exp.unit} != {act.unit}"
-        assert exp.shape == act.shape, f"{where}: shape {exp.shape} != {act.shape}"
+        assert exp.shape == act.shape, (
+            f"{where}: shape {exp.shape} != {act.shape}"
+        )
         exp_mask = np.ma.getmaskarray(exp)
         act_mask = np.ma.getmaskarray(act)
-        np.testing.assert_array_equal(exp_mask, act_mask, err_msg=f"{where}: mask")
+        np.testing.assert_array_equal(
+            exp_mask, act_mask, err_msg=f"{where}: mask"
+        )
         exp_fill = getattr(exp, "fill_value", None)
         act_fill = getattr(act, "fill_value", None)
         assert np.all(exp_fill == act_fill), (
@@ -66,7 +72,7 @@ def assert_tables_equal(expected, actual):
                 and e.__dict__ == a.__dict__
                 and e.shape == a.shape
                 and e.dtype == a.dtype
-                for e, a in zip(exp, act)
+                for e, a in zip(exp, act, strict=True)
             ), f"meta {key!r}: types, attributes or shapes differ"
             np.testing.assert_allclose(
                 [a.deg for a in act],
@@ -110,16 +116,21 @@ def main():
         if isinstance(v, list) and v and hasattr(v[0], "deg")
     )
     print(
-        f"Tables identical: {len(table)} sources, {len(table.colnames)} columns,"
-        f" {n_patches} patch positions"
+        f"Tables identical: {len(table)} sources,"
+        f" {len(table.colnames)} columns, {n_patches} patch positions"
     )
 
     print(f"\n{'Reader':<8} {'min (ms)':>10} {'median (ms)':>12}")
     results = {}
     for name, reader in READERS.items():
-        samples = repeat(lambda r=reader: r(args.skymodel), number=1, repeat=args.repeat)
+        samples = repeat(
+            lambda r=reader: r(args.skymodel), number=1, repeat=args.repeat
+        )
         results[name] = min(samples)
-        print(f"{name:<8} {min(samples) * 1e3:>10.1f} {median(samples) * 1e3:>12.1f}")
+        print(
+            f"{name:<8} {min(samples) * 1e3:>10.1f}"
+            f" {median(samples) * 1e3:>12.1f}"
+        )
     print(f"Speedup (min): {results['python'] / results['native']:.1f}x")
 
     args.prof_dir.mkdir(parents=True, exist_ok=True)
