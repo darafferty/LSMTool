@@ -296,9 +296,13 @@ def _read_skymodel_native(fileName):
             column.set_fill_value(0.0 if name == "SpectralIndex" else fill)
         table_columns.append(column)
     if patches:
-        positions = Angle(list(patches.values()), unit="degree")
+        # Convert the [ra, dec] pairs with numpy in one go: astropy converts
+        # each pair of a nested list separately.
+        positions = np.array(list(patches.values()), dtype=float)
+        ras = _scalarAngles(Angle(positions[:, 0], unit=u.deg))
+        decs = _scalarAngles(Angle(positions[:, 1], unit=u.deg))
         meta.update(
-            (name, list(position)) for name, position in zip(patches, positions)
+            (name, [ra, dec]) for name, ra, dec in zip(patches, ras, decs)
         )
     table = Table(table_columns, meta=meta, copy=False)
     table["Ra"].format = raformat
