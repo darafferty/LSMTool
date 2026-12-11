@@ -1037,6 +1037,39 @@ def _splitLines(lines, metaDict, colNames, patches=None):
     return rows
 
 
+def _scalarAngles(angles):
+    """
+    Return the elements of a 1D Angle array as scalar Angle objects.
+
+    The result is the same as ``[angles[i] for i in range(len(angles))]``,
+    but much faster: astropy validates the unit of every element it creates,
+    while all elements share the (already validated) unit of ``angles``.
+    This uses astropy's private ``_unit`` attribute, so the first element is
+    compared with the one astropy creates, and astropy creates all of them
+    if they differ (e.g., in a future astropy version).
+    """
+    if not len(angles) or "info" in angles.__dict__:
+        return list(angles)
+
+    unit = angles.unit
+    cls = type(angles)
+    scalars = []
+    for value in angles.value:
+        scalar = np.array(value).view(cls)
+        scalar._unit = unit
+        scalars.append(scalar)
+
+    expected = angles[0]
+    if (
+        type(scalars[0]) is not type(expected)
+        or scalars[0].__dict__ != expected.__dict__
+        or scalars[0].shape != expected.shape
+        or scalars[0].dtype != expected.dtype
+    ):
+        return list(angles)
+    return scalars
+
+
 def _addPatchPositions(patches, metaDict):
     """
     Store patch positions in ``metaDict``, in the order given.
@@ -1063,8 +1096,8 @@ def _addPatchPositions(patches, metaDict):
         )
         if DecAngle is not None:
             RANorm, DecNorm = normalize_ra_dec(RAAngle.degree, DecAngle.degree)
-            RANorm = Angle(RANorm, unit=u.deg)
-            DecNorm = Angle(DecNorm, unit=u.deg)
+            RANorm = _scalarAngles(Angle(RANorm, unit=u.deg))
+            DecNorm = _scalarAngles(Angle(DecNorm, unit=u.deg))
 
     i = 0
     for name, ra, dec in patches:
