@@ -6,6 +6,7 @@ Defines astropy.table reader and writer functions for the following formats
 """
 
 import io
+import itertools
 import sys
 import logging
 import numbers
@@ -314,7 +315,8 @@ def _read_skymodel_python(fileName, header_start=0):
     # stripped anyway.
     log.debug("Reading {0}".format(fileName))
     with open(fileName) as modelFile:
-        lines = modelFile.read().split("\n")
+        text = modelFile.read()
+    lines = text.split("\n")
 
     # Read format line
     formatString = None
@@ -349,7 +351,18 @@ def _read_skymodel_python(fileName, header_start=0):
         )
         return makeEmptyTable()
 
-    # Create table
+    # Create table. Let astropy read it if the file contains characters that
+    # astropy handles specially, but _tableFromRows does not. That includes
+    # lines that start with "[": removing the brackets of a spectral index
+    # may turn them into lines that start with "#", which astropy ignores.
+    if (
+        _hasSpecialCharacters(text)
+        or text.startswith("[")
+        or "\n[" in text
+    ):
+        outlines = [",".join(row) for row in rows]
+        outlines.append("\n")  # needed in case of single-line sky models
+        return _createTable(None, metaDict, colNames, colDefaults, outlines)
     return _createTable(rows, metaDict, colNames, colDefaults)
 
 
@@ -397,7 +410,9 @@ def _tableFromRows(rows, colNames):
     Parameters
     ----------
     rows : list of list of str
-        Fields of each source line, as returned by :func:`_splitLine`.
+        Fields of each source line, as returned by :func:`_splitLine`. The
+        file must not contain any of the characters for which
+        :func:`_hasSpecialCharacters` checks.
     colNames : list of str
         Column names
 
@@ -405,19 +420,19 @@ def _tableFromRows(rows, colNames):
     -------
     table : astropy.table.Table or None
         None if the rows contain something this function does not handle in
-        the same way as astropy (quotes, a wrong number of fields, integer
+        the same way as astropy (a wrong number of fields, integer
         overflow). Then astropy must read the table instead.
     """
     nCols = len(colNames)
     if any(len(row) != nCols for row in rows):
         return None
 
+    # Transpose the rows into columns
+    values = list(itertools.chain.from_iterable(rows))
+
     tableCols = []
-    for i, (name, vals) in enumerate(zip(colNames, zip(*rows))):
-        # The csv splitter that astropy uses handles quotes and NUL characters
-        joined = "".join(vals)
-        if '"' in joined or "\0" in joined:
-            return None
+    for i, name in enumerate(colNames):
+        vals = values[i::nCols]
 
         # astropy strips the whole line, then each value of " \t"
         if i == 0:
@@ -776,6 +791,22 @@ def processLine(line, metaDict, colNames):
 
 
 _SPECTRAL_INDEX_REGEX = re.compile(r"\[.*\]")
+
+
+# Characters that astropy.io.ascii handles specially when reading the joined
+# source lines: quotes and NUL characters (by its csv splitter), and line
+# boundaries other than "\n" (by str.splitlines).
+_SPECIAL_ASCII_CHARACTERS = ('"', "\0", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e")
+_SPECIAL_CHARACTERS_REGEX = re.compile(r'["\x00\x0b\x0c\x1c-\x1e\x85\u2028\u2029]')
+
+
+def _hasSpecialCharacters(text):
+    """Return True if the text contains characters that astropy reads
+    differently from :func:`_tableFromRows`."""
+    if text.isascii():
+        # Much faster than the regular expression
+        return any(c in text for c in _SPECIAL_ASCII_CHARACTERS)
+    return _SPECIAL_CHARACTERS_REGEX.search(text) is not None
 
 
 def _splitLine(line, metaDict, colNames, patches=None):
