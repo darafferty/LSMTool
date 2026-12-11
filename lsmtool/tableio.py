@@ -541,53 +541,20 @@ def _finishTable(table, metaDict, colNames, colDefaults):
     # Convert spectral index values from strings to arrays.
     if "SpectralIndex" in table.keys():
         log.debug("Converting spectral indices...")
-        specOld = table["SpectralIndex"].data.tolist()
-
-        # Parse each entry once. None means the entry could not be parsed
-        # (e.g., it is masked), so the default is used instead.
-        parsed = []
-        maxLen = 0
-        for entry in specOld:
-            if type(entry) is float or type(entry) is int:
-                maxLen = 1
-                parsed.append([float(entry)])
-                continue
-            try:
-                specEntry = [float(f) for f in entry.split(";")]
-            except:
-                specEntry = None
-            else:
-                if len(specEntry) > maxLen:
-                    maxLen = len(specEntry)
-            parsed.append(specEntry)
-        defSpeclen = len(colDefaults[colNames.index("SpectralIndex")])
-        if defSpeclen > maxLen:
-            maxLen = defSpeclen
+        specDefault = colDefaults[colNames.index("SpectralIndex")]
+        specArrays = _parseSpectralIndexColumn(table["SpectralIndex"], specDefault)
+        if specArrays is None:
+            specArrays = _parseSpectralIndexEntries(
+                table["SpectralIndex"].data.tolist(), specDefault
+            )
+        specData, specMask = specArrays
         log.debug(
             "Maximum number of spectral-index terms in model: {0}".format(
-                maxLen
+                specData.shape[1]
             )
         )
-
-        # Add masked values to any entries that are too short
-        specVec = []
-        maskVec = []
-        masks = {}
-        for specEntry in parsed:
-            if specEntry is None:
-                # No entry in table, so use default value
-                specEntry = colDefaults[colNames.index("SpectralIndex")].copy()
-            length = len(specEntry)
-            if length < maxLen:
-                specEntry = specEntry + [0.0] * (maxLen - length)
-            if length not in masks:
-                masks[length] = [False] * length + [True] * (maxLen - length)
-            specVec.append(specEntry)
-            maskVec.append(masks[length])
-        specCol = MaskedColumn(
-            name="SpectralIndex", data=np.array(specVec, dtype=float)
-        )
-        specCol.mask = maskVec
+        specCol = MaskedColumn(name="SpectralIndex", data=specData)
+        specCol.mask = specMask
         specIndx = table.keys().index("SpectralIndex")
         table.remove_column("SpectralIndex")
         table.add_column(specCol, index=specIndx)
@@ -639,6 +606,126 @@ def _finishTable(table, metaDict, colNames, colDefaults):
 
     return table
 
+
+def _parseSpectralIndexEntries(entries, default):
+    """
+    Convert spectral-index entries to a 2D array and its mask.
+
+    Parameters
+    ----------
+    entries : list
+        Entries of the SpectralIndex column, as Python objects: a float or
+        int (one term), a string with terms separated by ';', or None (a
+        masked value). Entries that cannot be parsed get the default value.
+    default : list of float
+        Default spectral index.
+
+    Returns
+    -------
+    data : numpy.ndarray
+        Spectral indices, with one row per entry, padded with zeros to the
+        largest number of terms (or that of the default, if larger).
+    mask : list of list of bool
+        True for the padded values.
+    """
+    # Parse each entry once. None means the entry could not be parsed
+    # (e.g., it is masked), so the default is used instead.
+    parsed = []
+    maxLen = 0
+    for entry in entries:
+        if type(entry) is float or type(entry) is int:
+            maxLen = 1
+            parsed.append([float(entry)])
+            continue
+        try:
+            specEntry = [float(f) for f in entry.split(";")]
+        except:
+            specEntry = None
+        else:
+            if len(specEntry) > maxLen:
+                maxLen = len(specEntry)
+        parsed.append(specEntry)
+    defSpeclen = len(default)
+    if defSpeclen > maxLen:
+        maxLen = defSpeclen
+
+    # Add masked values to any entries that are too short
+    specVec = []
+    maskVec = []
+    masks = {}
+    for specEntry in parsed:
+        if specEntry is None:
+            # No entry in table, so use default value
+            specEntry = default.copy()
+        length = len(specEntry)
+        if length < maxLen:
+            specEntry = specEntry + [0.0] * (maxLen - length)
+        if length not in masks:
+            masks[length] = [False] * length + [True] * (maxLen - length)
+        specVec.append(specEntry)
+        maskVec.append(masks[length])
+    return np.array(specVec, dtype=float), maskVec
+
+
+def _parseSpectralIndexColumn(column, default):
+    """
+    Vectorised version of :func:`_parseSpectralIndexEntries` for a column of
+    strings.
+
+    All terms are converted with one call to numpy, which parses strings
+    exactly like Python's float(). If any term cannot be parsed, this returns
+    None, and :func:`_parseSpectralIndexEntries` must handle the entries one
+    by one (it uses the default value for those entries).
+
+    Parameters
+    ----------
+    column : astropy.table.Column or MaskedColumn
+        The SpectralIndex column as read from the sky model.
+    default : list of float
+        Default spectral index, used for masked entries.
+
+    Returns
+    -------
+    (data, mask) or None
+        As returned by :func:`_parseSpectralIndexEntries`, but with the mask
+        as a boolean array.
+    """
+    if column.dtype.kind != "U":
+        return None
+    rowMask = np.ma.getmaskarray(column)
+    entries = np.ma.getdata(column).tolist()  # masked entries hold "0"
+    nRows = len(entries)
+
+    try:
+        terms = np.array(";".join(entries).split(";"), dtype=float)
+    except ValueError:
+        return None
+    lengths = np.fromiter(
+        (entry.count(";") for entry in entries), dtype=np.intp, count=nRows
+    )
+    lengths += 1
+
+    defaultLen = len(default)
+    validLengths = lengths[~rowMask]
+    maxLen = max(int(validLengths.max()) if validLengths.size else 0, defaultLen)
+
+    data = np.zeros((nRows, maxLen))
+    mask = np.ones((nRows, maxLen), dtype=bool)
+    if nRows and not rowMask.any() and np.all(lengths == lengths[0]):
+        # Common case: all entries have the same number of terms
+        data[:, : lengths[0]] = terms.reshape(nRows, lengths[0])
+        mask[:, : lengths[0]] = False
+    else:
+        rowIndex = np.repeat(np.arange(nRows), lengths)
+        starts = np.cumsum(lengths) - lengths
+        colIndex = np.arange(len(terms)) - np.repeat(starts, lengths)
+        keep = ~rowMask[rowIndex]
+        data[rowIndex[keep], colIndex[keep]] = terms[keep]
+        mask[rowIndex[keep], colIndex[keep]] = False
+        # Masked entries get the default value
+        data[rowMask, :defaultLen] = default
+        mask[rowMask, :defaultLen] = False
+    return data, mask
 
 def processFormatString(formatString):
     """
@@ -926,25 +1013,29 @@ def _addPatchPositions(patches, metaDict):
 
 # Restrict the fast path to ordinary sexagesimal coordinates. Astropy handles
 # other formats and boundary values (including its warnings for 60 seconds).
-# The pattern is matched against all values at once, one value per line. The
-# RA (hour angle) pattern only accepts ":" as separator.
+# The patterns are matched against all values at once, one value per line.
+# The Dec pattern captures the separator (":" or "."), so that the second
+# separator must be the same; the RA (hour angle) pattern only accepts ":".
 _SEXAGESIMAL_LINES = {
-    hourangle: re.compile(
-        r"^([+-]?[0-9]{1,3})(" + sep + r")([0-5][0-9])\2([0-5][0-9](?:\.[0-9]+)?)$",
+    False: re.compile(
+        r"^([+-]?[0-9]{1,3})([:.])([0-5][0-9])\2([0-5][0-9](?:\.[0-9]+)?)$",
         re.MULTILINE,
-    )
-    for hourangle, sep in ((False, "[:.]"), (True, ":"))
+    ),
+    True: re.compile(
+        r"^([+-]?[0-9]{1,3}):([0-5][0-9]):([0-5][0-9](?:\.[0-9]+)?)$",
+        re.MULTILINE,
+    ),
 }
 
 
 def _parse_sexagesimal(values, hourangle=False):
     """Return an Angle array for common sky-model strings, or None to defer."""
-    if not all(isinstance(value, str) for value in values):
-        return None
-
     # Match all values in one go. Each value must be one complete line, and
     # every line must match, so a value containing a newline is rejected.
-    text = "\n".join(values)
+    try:
+        text = "\n".join(values)
+    except TypeError:
+        return None  # not all values are strings
     if text.count("\n") != max(len(values) - 1, 0):
         return None
     matches = _SEXAGESIMAL_LINES[hourangle].findall(text)
@@ -952,10 +1043,12 @@ def _parse_sexagesimal(values, hourangle=False):
         return None
 
     if matches:
-        # Columns: first field, separator, minutes, seconds
-        first, _, minutes, seconds = (
-            np.array(column, dtype=float) if i != 1 else None
-            for i, column in enumerate(zip(*matches))
+        # Columns: first field, (Dec only: separator,) minutes, seconds
+        columns = list(zip(*matches))
+        if not hourangle:
+            del columns[1]
+        first, minutes, seconds = (
+            np.array(column, dtype=float) for column in columns
         )
     else:
         first = minutes = seconds = np.empty(0)
