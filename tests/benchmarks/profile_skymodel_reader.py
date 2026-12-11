@@ -61,9 +61,13 @@ def assert_tables_equal(expected, actual):
             assert exp == act, f"meta {key!r}: {exp!r} != {act!r}"
         else:
             # Patch positions: [Angle(ra), Angle(dec)]
-            assert all(type(e) is type(a) for e, a in zip(exp, act)), (
-                f"meta {key!r}: types differ"
-            )
+            assert len(exp) == len(act) and all(
+                type(e) is type(a)
+                and e.__dict__ == a.__dict__
+                and e.shape == a.shape
+                and e.dtype == a.dtype
+                for e, a in zip(exp, act)
+            ), f"meta {key!r}: types, attributes or shapes differ"
             np.testing.assert_allclose(
                 [a.deg for a in act],
                 [e.deg for e in exp],
