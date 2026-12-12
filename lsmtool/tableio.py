@@ -314,11 +314,9 @@ def _read_skymodel_native(fileName):
 def _read_skymodel_python(fileName, header_start=0):
     log = logging.getLogger("LSMTool.Load")
 
-    # Read the whole input file. Splitting on "\n" gives the same lines as
-    # iterating over the file, apart from the line endings, which are
-    # stripped anyway.
-    log.debug("Reading {0}".format(fileName))
+    # Open the input file
     with open(fileName) as modelFile:
+        log.debug("Reading {0}".format(fileName))
         text = modelFile.read()
     lines = text.split("\n")
 
@@ -338,11 +336,9 @@ def _read_skymodel_python(fileName, header_start=0):
         formatString
     )
 
-    # Split the source lines into fields, and collect the patch positions
+    # Split the source lines into fields, and store the patch positions
     log.debug("Reading file...")
-    patches = []
-    rows = _splitLines(lines, metaDict, colNames, patches)
-    _addPatchPositions(patches, metaDict)
+    rows = _splitLines(lines, metaDict, colNames)
 
     # Handle empty skymodels
     if len(rows) == 0:
@@ -351,41 +347,19 @@ def _read_skymodel_python(fileName, header_start=0):
         )
         return makeEmptyTable()
 
-    # Create table. Let astropy read it if the file contains characters that
-    # astropy handles specially, but _tableFromRows does not. That includes
-    # lines that start with "[": removing the brackets of a spectral index
-    # may turn them into lines that start with "#", which astropy ignores.
-    if _hasSpecialCharacters(text) or text.startswith("[") or "\n[" in text:
+    # Create table. Let astropy read the lines if it handles them specially.
+    if text.startswith("[") or any(s in text for s in _ASTROPY_SPECIALS):
         outlines = [",".join(row) for row in rows]
         outlines.append("\n")  # needed in case of single-line sky models
-        return _createTable(None, metaDict, colNames, colDefaults, outlines)
-    return _createTable(rows, metaDict, colNames, colDefaults)
+        return createTable(outlines, metaDict, colNames, colDefaults)
+    return createTable(None, metaDict, colNames, colDefaults, rows)
 
 
-def createTable(outlines, metaDict, colNames, colDefaults):
-    """
-    Creates an astropy table from inputs.
-
-    Parameters
-    ----------
-    outlines : list of str
-        Input lines
-    metaDict : dict
-        Input meta data
-    colNames : list of str
-        Input column names
-    colDefaults : list
-        Input column default values
-
-    Returns
-    -------
-    table : astropy.table.Table
-
-    """
-    return _createTable(None, metaDict, colNames, colDefaults, outlines)
-
-
-# Columns that are always read as strings, with their numpy types
+# Columns that are read as strings, with their numpy types. The Name, Patch,
+# and Type columns are 100 characters long to ensure long names are not
+# truncated. The LogarithmicSI and OrientationIsAbsolute columns are 5
+# characters long to allow true/false values to be stored as strings without
+# truncation.
 _STRING_COLUMN_TYPES = {
     "Name": "U100",
     "Type": "U100",
@@ -395,78 +369,29 @@ _STRING_COLUMN_TYPES = {
 }
 
 
-def _tableFromRows(rows, colNames):
+def createTable(outlines, metaDict, colNames, colDefaults, rows=None):
     """
-    Build the table that ``astropy.io.ascii`` would read from the rows.
-
-    This does the same splitting, masking and type conversion as
-    ``Table.read(format="ascii.no_header", delimiter=",", converters=...)``
-    in :func:`createTable`, without its per-value overhead.
+    Creates an astropy table from inputs.
 
     Parameters
     ----------
-    rows : list of list of str
-        Fields of each source line, as returned by :func:`_splitLine`. The
-        file must not contain any of the characters for which
-        :func:`_hasSpecialCharacters` checks.
+    outlines : list of str
+        Input lines. Can be None if ``rows`` is given.
+    metaDict : dict
+        Input meta data
     colNames : list of str
-        Column names
+        Input column names
+    colDefaults : list
+        Input column default values
+    rows : list of list of str, optional
+        Fields of the input lines, which must not contain any of
+        ``_ASTROPY_SPECIALS``. If given, the table is created from these
+        directly, if possible.
 
     Returns
     -------
-    table : astropy.table.Table or None
-        None if the rows contain something this function does not handle in
-        the same way as astropy (a wrong number of fields, integer
-        overflow). Then astropy must read the table instead.
-    """
-    nCols = len(colNames)
-    if any(len(row) != nCols for row in rows):
-        return None
+    table : astropy.table.Table
 
-    # Transpose the rows into columns
-    values = list(itertools.chain.from_iterable(rows))
-
-    tableCols = []
-    for i, name in enumerate(colNames):
-        vals = values[i::nCols]
-
-        # astropy strips the whole line, then each value of " \t"
-        if i == 0:
-            vals = [v.lstrip() for v in vals]
-        if i == nCols - 1:
-            vals = [v.rstrip() for v in vals]
-        vals = [v.strip(" \t") for v in vals]
-
-        # Empty values are masked and replaced by "0" before conversion
-        hasMask = "" in vals
-        if hasMask:
-            mask = [v == "" for v in vals]
-            vals = ["0" if v == "" else v for v in vals]
-
-        if name in _STRING_COLUMN_TYPES:
-            data = np.array(vals, _STRING_COLUMN_TYPES[name])
-        else:
-            # Same converters, in the same order, as astropy's TableOutputter
-            for numpyType in (np.int64, float, str):
-                try:
-                    data = np.array(vals, numpyType)
-                    break
-                except OverflowError:
-                    return None
-                except ValueError as err:
-                    if str(err).startswith("Exceeds the limit"):
-                        return None
-                except TypeError:
-                    pass
-        tableCols.append(np.ma.MaskedArray(data, mask=mask) if hasMask else data)
-
-    return Table(tableCols, names=colNames, meta={})
-
-
-def _createTable(rows, metaDict, colNames, colDefaults, outlines=None):
-    """
-    Creates an astropy table from the fields of each source line (``rows``)
-    or, if ``rows`` is None, from the joined lines (``outlines``).
     """
     log = logging.getLogger("LSMTool.Load")
 
@@ -476,74 +401,35 @@ def _createTable(rows, metaDict, colNames, colDefaults, outlines=None):
         if outlines is None:
             outlines = [",".join(row) for row in rows]
             outlines.append("\n")  # needed in case of single-line sky models
-        table = _readTable(outlines, colNames)
 
-    return _finishTable(table, metaDict, colNames, colDefaults)
-
-
-def _readTable(outlines, colNames):
-    """Read the joined source lines with astropy.io.ascii."""
-    # Before loading table into an astropy Table object, set lengths of Name,
-    # Patch, and Type columns to 100 characters to ensure long names are not
-    # truncated. The LogarithmicSI and OrientationIsAbsolute columns are set
-    # to 5 characters to allow true/false values to be stored as strings without
-    # truncation. Due to a change in the astropy table API with v4.1, we have to
-    # check the version and use the appropriate column names
-    if Version(astropy.__version__) < Version("4.1"):
-        # Use the input column names for the converters
-        nameCol = "col{0}".format(colNames.index("Name") + 1)
-        typeCol = "col{0}".format(colNames.index("Type") + 1)
-        if "Patch" in colNames:
-            patchCol = "col{0}".format(colNames.index("Patch") + 1)
-        if "LogarithmicSI" in colNames:
-            logSICol = "col{0}".format(colNames.index("LogarithmicSI") + 1)
-        if "OrientationIsAbsolute" in colNames:
-            orienCol = "col{0}".format(
-                colNames.index("OrientationIsAbsolute") + 1
-            )
-    else:
-        # Use the output column names for the converters
-        nameCol = "Name"
-        typeCol = "Type"
-        patchCol = "Patch"
-        logSICol = "LogarithmicSI"
-        orienCol = "OrientationIsAbsolute"
-    converters = {}
-    converters[nameCol] = [ascii.convert_numpy("U100")]
-    converters[typeCol] = [ascii.convert_numpy("U100")]
-    if "Patch" in colNames:
-        converters[patchCol] = [ascii.convert_numpy("U100")]
-    if "LogarithmicSI" in colNames:
-        converters[logSICol] = [ascii.convert_numpy("U5")]
-    if "OrientationIsAbsolute" in colNames:
-        converters[orienCol] = [ascii.convert_numpy("U5")]
-
-    return Table.read(
-        "\n".join(outlines),
-        guess=False,
-        format="ascii.no_header",
-        delimiter=",",
-        names=colNames,
-        comment="#",
-        data_start=0,
-        converters=converters,
-    )
-
-
-def _finishTable(table, metaDict, colNames, colDefaults):
-    """Convert columns, and set units, fill values and meta data."""
-    log = logging.getLogger("LSMTool.Load")
+        # Due to a change in the astropy table API with v4.1, we have to
+        # check the version and use the appropriate column names for the
+        # converters
+        oldAPI = Version(astropy.__version__) < Version("4.1")
+        converters = {
+            "col{0}".format(i + 1) if oldAPI else name: [
+                ascii.convert_numpy(_STRING_COLUMN_TYPES[name])
+            ]
+            for i, name in enumerate(colNames)
+            if name in _STRING_COLUMN_TYPES
+        }
+        table = Table.read(
+            "\n".join(outlines),
+            guess=False,
+            format="ascii.no_header",
+            delimiter=",",
+            names=colNames,
+            comment="#",
+            data_start=0,
+            converters=converters,
+        )
 
     # Convert spectral index values from strings to arrays.
     if "SpectralIndex" in table.keys():
         log.debug("Converting spectral indices...")
-        specDefault = colDefaults[colNames.index("SpectralIndex")]
-        specArrays = _parseSpectralIndexColumn(table["SpectralIndex"], specDefault)
-        if specArrays is None:
-            specArrays = _parseSpectralIndexEntries(
-                table["SpectralIndex"].data.tolist(), specDefault
-            )
-        specData, specMask = specArrays
+        specData, specMask = _parseSpectralIndex(
+            table["SpectralIndex"], colDefaults[colNames.index("SpectralIndex")]
+        )
         log.debug(
             "Maximum number of spectral-index terms in model: {0}".format(
                 specData.shape[1]
@@ -602,126 +488,6 @@ def _finishTable(table, metaDict, colNames, colDefaults):
 
     return table
 
-
-def _parseSpectralIndexEntries(entries, default):
-    """
-    Convert spectral-index entries to a 2D array and its mask.
-
-    Parameters
-    ----------
-    entries : list
-        Entries of the SpectralIndex column, as Python objects: a float or
-        int (one term), a string with terms separated by ';', or None (a
-        masked value). Entries that cannot be parsed get the default value.
-    default : list of float
-        Default spectral index.
-
-    Returns
-    -------
-    data : numpy.ndarray
-        Spectral indices, with one row per entry, padded with zeros to the
-        largest number of terms (or that of the default, if larger).
-    mask : list of list of bool
-        True for the padded values.
-    """
-    # Parse each entry once. None means the entry could not be parsed
-    # (e.g., it is masked), so the default is used instead.
-    parsed = []
-    maxLen = 0
-    for entry in entries:
-        if type(entry) is float or type(entry) is int:
-            maxLen = 1
-            parsed.append([float(entry)])
-            continue
-        try:
-            specEntry = [float(f) for f in entry.split(";")]
-        except:
-            specEntry = None
-        else:
-            if len(specEntry) > maxLen:
-                maxLen = len(specEntry)
-        parsed.append(specEntry)
-    defSpeclen = len(default)
-    if defSpeclen > maxLen:
-        maxLen = defSpeclen
-
-    # Add masked values to any entries that are too short
-    specVec = []
-    maskVec = []
-    masks = {}
-    for specEntry in parsed:
-        if specEntry is None:
-            # No entry in table, so use default value
-            specEntry = default.copy()
-        length = len(specEntry)
-        if length < maxLen:
-            specEntry = specEntry + [0.0] * (maxLen - length)
-        if length not in masks:
-            masks[length] = [False] * length + [True] * (maxLen - length)
-        specVec.append(specEntry)
-        maskVec.append(masks[length])
-    return np.array(specVec, dtype=float), maskVec
-
-
-def _parseSpectralIndexColumn(column, default):
-    """
-    Vectorised version of :func:`_parseSpectralIndexEntries` for a column of
-    strings.
-
-    All terms are converted with one call to numpy, which parses strings
-    exactly like Python's float(). If any term cannot be parsed, this returns
-    None, and :func:`_parseSpectralIndexEntries` must handle the entries one
-    by one (it uses the default value for those entries).
-
-    Parameters
-    ----------
-    column : astropy.table.Column or MaskedColumn
-        The SpectralIndex column as read from the sky model.
-    default : list of float
-        Default spectral index, used for masked entries.
-
-    Returns
-    -------
-    (data, mask) or None
-        As returned by :func:`_parseSpectralIndexEntries`, but with the mask
-        as a boolean array.
-    """
-    if column.dtype.kind != "U":
-        return None
-    rowMask = np.ma.getmaskarray(column)
-    entries = np.ma.getdata(column).tolist()  # masked entries hold "0"
-    nRows = len(entries)
-
-    try:
-        terms = np.array(";".join(entries).split(";"), dtype=float)
-    except ValueError:
-        return None
-    lengths = np.fromiter(
-        (entry.count(";") for entry in entries), dtype=np.intp, count=nRows
-    )
-    lengths += 1
-
-    defaultLen = len(default)
-    validLengths = lengths[~rowMask]
-    maxLen = max(int(validLengths.max()) if validLengths.size else 0, defaultLen)
-
-    data = np.zeros((nRows, maxLen))
-    mask = np.ones((nRows, maxLen), dtype=bool)
-    if nRows and not rowMask.any() and np.all(lengths == lengths[0]):
-        # Common case: all entries have the same number of terms
-        data[:, : lengths[0]] = terms.reshape(nRows, lengths[0])
-        mask[:, : lengths[0]] = False
-    else:
-        rowIndex = np.repeat(np.arange(nRows), lengths)
-        starts = np.cumsum(lengths) - lengths
-        colIndex = np.arange(len(terms)) - np.repeat(starts, lengths)
-        keep = ~rowMask[rowIndex]
-        data[rowIndex[keep], colIndex[keep]] = terms[keep]
-        mask[rowIndex[keep], colIndex[keep]] = False
-        # Masked entries get the default value
-        data[rowMask, :defaultLen] = default
-        mask[rowMask, :defaultLen] = False
-    return data, mask
 
 def processFormatString(formatString):
     """
@@ -867,296 +633,271 @@ def processLine(line, metaDict, colNames):
         Output meta data
 
     """
-    colLines = _splitLine(line, metaDict, colNames)
-    if colLines is None:
-        return None, metaDict
-    return ",".join(colLines), metaDict
+    rows = _splitLines([line.strip("\n")], metaDict, colNames)
+    return (",".join(rows[0]) if rows else None), metaDict
 
 
-_SPECTRAL_INDEX_REGEX = re.compile(r"\[.*\]")
-
-
-# Characters that astropy.io.ascii handles specially when reading the joined
-# source lines: quotes and NUL characters (by its csv splitter), and line
-# boundaries other than "\n" (by str.splitlines).
-_SPECIAL_ASCII_CHARACTERS = ('"', "\0", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e")
-_SPECIAL_CHARACTERS_REGEX = re.compile(r'["\x00\x0b\x0c\x1c-\x1e\x85\u2028\u2029]')
-
-
-def _hasSpecialCharacters(text):
-    """Return True if the text contains characters that astropy reads
-    differently from :func:`_tableFromRows`."""
-    if text.isascii():
-        # Much faster than the regular expression
-        return any(c in text for c in _SPECIAL_ASCII_CHARACTERS)
-    return _SPECIAL_CHARACTERS_REGEX.search(text) is not None
-
-
-def _splitLine(line, metaDict, colNames, patches=None):
+def _splitLines(lines, metaDict, colNames):
     """
-    Split a makesourcedb line into its fields.
+    Splits makesourcedb lines into their fields.
 
-    This does the work of :func:`processLine`, but returns the list of fields
-    instead of joining them again. See :func:`_splitLines`.
-
-    Returns
-    -------
-    colLines : list of str or None
-        The fields of a source line, padded to the number of columns, or
-        None if the line is not a source line.
-    """
-    rows = _splitLines([line], metaDict, colNames, patches)
-    return rows[0] if rows else None
-
-
-# The characters that str.strip() removes (those for which str.isspace() is
-# True), and a comma. A line consists of blank fields only if stripping these
-# characters leaves nothing.
-_BLANK_LINE_CHARACTERS = "".join(
-    map(
-        chr,
-        [
-            *range(0x09, 0x0E),
-            *range(0x1C, 0x21),
-            0x85,
-            0xA0,
-            0x1680,
-            *range(0x2000, 0x200B),
-            0x2028,
-            0x2029,
-            0x202F,
-            0x205F,
-            0x3000,
-        ],
-    )
-) + ","
-
-
-def _splitLines(lines, metaDict, colNames, patches=None):
-    """
-    Split makesourcedb lines into their fields.
-
-    Patch lines are added to ``metaDict``. If ``patches`` is a list, the patch
-    position strings are appended to it instead, as ``(name, ra, dec)``, so
-    that they can be converted in one go by :func:`_addPatchPositions`.
-
-    Parameters
-    ----------
-    lines : list of str
-        Lines of the sky model
-    metaDict : dict
-        Meta data
-    colNames : list of str
-        Column names
-    patches : list, optional
-        List to which the patch positions are appended
+    Patch lines are not returned: their positions are stored in ``metaDict``.
 
     Returns
     -------
     rows : list of list of str
         The fields of each source line, padded to the number of columns.
     """
-    rows = []
+    log = logging.getLogger("LSMTool.Load")
     nCols = len(colNames)
-    nameIndx = None
-    nanIndices = None
+    nameIndx = colNames.index("Name")
+    # Columns that may not contain 'nan': all except string columns
+    # (indicated by 'N/A' in the defaults dict)
+    nanIndices = [
+        colNames.index(name)
+        for name in colNames
+        if ALLOWED_COLUMN_DEFAULTS[name.lower()] != "N/A"
+    ]
+    rows = []
+    patches = []
     for line in lines:
-        # Ignore format line and comments. Only "F" and "f" are lower-cased
-        # to a string that starts with "f".
+        # Ignore format line and comments
         first = line[:1]
-        if first == "#" or (
-            first in "fF" and line[:6].lower().startswith("format")
-        ):
+        if first == "#" or (first in "fF" and line[:6].lower() == "format"):
             continue
 
         # Check for SpectralIndex entries, which are unreadable as they use
-        # the same separator for multiple orders as used for the columns
-        line = line.strip("\n")
+        # the same separator for multiple orders as used for the columns.
+        # Like the regular expression "\[.*\]", take the text from the first
+        # "[" to the last "]".
         start = line.find("[")
-        if start >= 0:
-            if "\n" in line:
-                # The regex does not match across line breaks
-                a = _SPECTRAL_INDEX_REGEX.search(line)
-                if a is not None:
-                    b = line[a.start(): a.end()]
-                    c = b.strip("[]")
-                    if "," in c:
-                        c = c.replace(",", ";")
-                    line = line.replace(b, c)
-            else:
-                # Without line breaks, the greedy regex matches from the
-                # first "[" to the last "]", which occurs only once.
-                end = line.rfind("]") + 1
-                if end > start:
-                    c = line[start:end].strip("[]").replace(",", ";")
-                    line = line[:start] + c + line[end:]
+        end = line.rfind("]") + 1
+        if 0 <= start < end:
+            entry = line[start:end].strip("[]").replace(",", ";")
+            line = line[:start] + entry + line[end:]
         colLines = line.split(",")
 
-        # Skip empty lines (all fields are blank)
-        if not line.strip(_BLANK_LINE_CHARACTERS):
+        # Check for 'nan' in any column that may not contain it
+        if "nan" in line and any(
+            "nan" in colLines[i] for i in nanIndices if i < len(colLines)
+        ):
+            log.warning(
+                "One or more NaNs found in the sky model. Sources and "
+                "patches with NaNs will be ignored."
+            )
             continue
 
-        # Check for 'nan' in any column except string columns (indicated by
-        # 'N/A' in the defaults dict). No column can contain 'nan' if the
-        # line doesn't.
-        if "nan" in line:
-            if nanIndices is None:
-                nanIndices = [
-                    colNames.index(name)
-                    for name in colNames
-                    if ALLOWED_COLUMN_DEFAULTS[name.lower()] != "N/A"
+        # Check for patch lines as any non-empty line with an empty Name
+        # entry. Patch positions are stored in the table meta data.
+        if len(colLines) > nameIndx and colLines[nameIndx].strip():
+            if len(colLines) < nCols:
+                colLines += [" "] * (nCols - len(colLines))
+            rows.append(colLines)
+        elif len(colLines) > 4 and line.replace(",", "").strip():
+            patches.append(
+                [
+                    colLines[colNames.index(name)].strip()
+                    for name in ("Patch", "Ra", "Dec")
                 ]
-            if any(
-                indx < len(colLines) and "nan" in colLines[indx]
-                for indx in nanIndices
-            ):
-                logging.getLogger("LSMTool.Load").warning(
-                    "One or more NaNs found in the sky model. Sources and "
-                    "patches with NaNs will be ignored."
-                )
-                continue
+            )
 
-        # Check for patch lines as any line with an empty Name entry. If
-        # found, store patch positions in the table meta data.
-        if nameIndx is None:
-            nameIndx = colNames.index("Name")
-        if colLines[nameIndx].strip() == "":
-            if len(colLines) > 4:
-                patchName = colLines[colNames.index("Patch")].strip()
-                patchRA = colLines[colNames.index("Ra")].strip()
-                patchDec = colLines[colNames.index("Dec")].strip()
-                if patches is None:
-                    _addPatchPositions(
-                        [(patchName, patchRA, patchDec)], metaDict
-                    )
-                else:
-                    patches.append((patchName, patchRA, patchDec))
-            continue
-
-        missing = nCols - len(colLines)
-        if missing > 0:
-            colLines.extend([" "] * missing)
-        rows.append(colLines)
-
+    _addPatchPositions(patches, metaDict)
     return rows
+
+
+# Strings in a sky model that astropy.io.ascii reads differently from
+# _tableFromRows: quotes and NUL characters (in its csv splitter), line
+# boundaries other than "\n" (str.splitlines), and lines that start with "[",
+# which may start with "#" (a comment) after the brackets are removed
+_ASTROPY_SPECIALS = (*'"\0\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029', "\n[")
+
+
+def _tableFromRows(rows, colNames):
+    """
+    Creates the table that astropy.io.ascii reads from the joined rows in
+    :func:`createTable`, without its per-value overhead.
+
+    The rows must not contain any of ``_ASTROPY_SPECIALS``. Returns None if
+    astropy might read them differently: if they have a wrong number of
+    fields, or integers that overflow.
+    """
+    nCols = len(colNames)
+    if any(len(row) != nCols for row in rows):
+        return None
+    values = list(itertools.chain.from_iterable(rows))
+
+    columns = []
+    for i, name in enumerate(colNames):
+        # Like astropy, strip whitespace from each line, then spaces and tabs
+        # from each value. Empty values are masked and replaced by "0".
+        vals = values[i::nCols]
+        if i == 0:
+            vals = [v.lstrip() for v in vals]
+        if i == nCols - 1:
+            vals = [v.rstrip() for v in vals]
+        vals = [v.strip(" \t") for v in vals]
+        mask = [v == "" for v in vals] if "" in vals else None
+        if mask:
+            vals = ["0" if v == "" else v for v in vals]
+
+        # Use the same converters, in the same order, as astropy
+        if name in _STRING_COLUMN_TYPES:
+            numpyTypes = [_STRING_COLUMN_TYPES[name]]
+        else:
+            numpyTypes = [int, float, str]
+        for numpyType in numpyTypes:
+            try:
+                data = np.array(vals, numpyType)
+                break
+            except (OverflowError, TypeError, ValueError) as err:
+                if isinstance(err, OverflowError) or str(err).startswith(
+                    "Exceeds the limit"
+                ):
+                    return None
+        columns.append(data if mask is None else ma.MaskedArray(data, mask))
+
+    return Table(columns, names=colNames)
+
+
+def _parseSpectralIndex(column, default):
+    """
+    Converts a SpectralIndex column to a 2D array and its mask.
+
+    Parameters
+    ----------
+    column : astropy.table.Column or MaskedColumn
+        Entries with one number, or strings with terms separated by ';'.
+        Masked entries, and entries that cannot be parsed, get the default.
+    default : list of float
+        Default spectral index
+
+    Returns
+    -------
+    data : numpy.ndarray
+        Spectral indices, padded with zeros to the largest number of terms
+        (or that of the default, if larger)
+    mask : numpy.ndarray
+        True for the padded values
+    """
+    rowMask = ma.getmaskarray(column)
+    values = ma.getdata(column)[~rowMask]
+    if values.dtype.kind != "U":
+        terms, lengths = values.astype(float), 1
+    else:
+        entries = values.tolist()
+        try:
+            # Convert all terms in one go
+            terms = np.array(";".join(entries).split(";"), dtype=float)
+            lengths = [entry.count(";") + 1 for entry in entries]
+        except ValueError:
+            parsed = []
+            for entry in entries:
+                try:
+                    parsed.append([float(term) for term in entry.split(";")])
+                except ValueError:
+                    parsed.append(default)
+            terms = list(itertools.chain.from_iterable(parsed))
+            lengths = [len(entry) for entry in parsed]
+
+    allLengths = np.full(len(rowMask), len(default))
+    allLengths[~rowMask] = lengths
+    maxLen = max(allLengths.max(initial=0), len(default))
+    mask = np.arange(maxLen) >= allLengths[:, np.newaxis]
+    data = np.zeros(mask.shape)
+    data[rowMask, : len(default)] = default
+    data[~mask & ~rowMask[:, np.newaxis]] = terms
+    return data, mask
 
 
 def _scalarAngles(angles):
     """
-    Return the elements of a 1D Angle array as scalar Angle objects.
+    Returns the elements of a 1D Angle array as scalar Angle objects.
 
-    The result is the same as ``[angles[i] for i in range(len(angles))]``,
-    but much faster: astropy validates the unit of every element it creates,
-    while all elements share the (already validated) unit of ``angles``.
-    This uses astropy's private ``_unit`` attribute, so the first element is
-    compared with the one astropy creates, and astropy creates all of them
-    if they differ (e.g., in a future astropy version).
+    The result is the same as ``list(angles)``, but much faster: astropy
+    validates the unit of every element it creates, although they all share
+    the (already validated) unit of ``angles``. As this sets astropy's private
+    ``_unit`` attribute, astropy creates all elements if the first one differs
+    from the one astropy creates.
     """
-    if not len(angles) or "info" in angles.__dict__:
-        return list(angles)
+    scalars = [np.array(value).view(type(angles)) for value in angles.value]
+    for scalar in scalars:
+        scalar._unit = angles.unit
 
-    unit = angles.unit
-    cls = type(angles)
-    scalars = []
-    for value in angles.value:
-        scalar = np.array(value).view(cls)
-        scalar._unit = unit
-        scalars.append(scalar)
+    def properties(angle):
+        return type(angle), vars(angle), angle.shape
 
-    expected = angles[0]
-    if (
-        type(scalars[0]) is not type(expected)
-        or scalars[0].__dict__ != expected.__dict__
-        or scalars[0].shape != expected.shape
-        or scalars[0].dtype != expected.dtype
-    ):
+    if scalars and properties(scalars[0]) != properties(angles[0]):
         return list(angles)
     return scalars
 
 
 def _addPatchPositions(patches, metaDict):
     """
-    Store patch positions in ``metaDict``, in the order given.
+    Stores the patch positions in ``metaDict``, as [RA, Dec] scalar Angles.
 
     Parameters
     ----------
-    patches : list of tuple of str
-        Patch name, RA and Dec strings, as found in the sky model. Empty RA
-        or Dec strings give a position of (0, 0).
+    patches : list
+        Name, RA and Dec strings of each patch. Empty RA or Dec strings give
+        a position of (0, 0).
     metaDict : dict
-        Meta data to which the patch positions ``[RA, Dec]`` are added, as
-        scalar Angle objects.
+        Meta data
     """
-    full = [(ra, dec) for _, ra, dec in patches if ra != "" and dec != ""]
-
-    # Convert all positions in one go when they are ordinary sexagesimal
-    # strings. This does the same element-wise operations as RADec2Angle.
-    RANorm = DecNorm = None
-    if full:
-        ras, decs = zip(*full)
+    coords = [(ra, dec) for _, ra, dec in patches if ra and dec]
+    if coords:
+        # Convert all positions in one go if they are ordinary sexagesimal
+        # strings, else each one separately
+        ras, decs = zip(*coords)
         RAAngle = _parse_sexagesimal(ras, hourangle=True)
-        DecAngle = (
-            _parse_sexagesimal(decs) if RAAngle is not None else None
-        )
-        if DecAngle is not None:
+        DecAngle = _parse_sexagesimal(decs)
+        if RAAngle is not None and DecAngle is not None:
             RANorm, DecNorm = normalize_ra_dec(RAAngle.degree, DecAngle.degree)
-            RANorm = _scalarAngles(Angle(RANorm, unit=u.deg))
-            DecNorm = _scalarAngles(Angle(DecNorm, unit=u.deg))
-
-    i = 0
-    for name, ra, dec in patches:
-        if ra == "" or dec == "":
-            position = [Angle(0.0, unit="degree"), Angle(0.0, unit="degree")]
-        elif RANorm is not None:
-            position = [RANorm[i], DecNorm[i]]
-            i += 1
+            positions = zip(
+                _scalarAngles(Angle(RANorm, unit=u.deg)),
+                _scalarAngles(Angle(DecNorm, unit=u.deg)),
+            )
         else:
-            patchRA, patchDec = RADec2Angle(ra, dec)
-            position = [patchRA[0], patchDec[0]]
-        metaDict[name] = position
+            positions = (
+                (ra[0], dec[0])
+                for ra, dec in itertools.starmap(RADec2Angle, coords)
+            )
+    for name, ra, dec in patches:
+        if ra and dec:
+            metaDict[name] = list(next(positions))
+        else:
+            metaDict[name] = [Angle(0.0, unit="degree") for _ in range(2)]
 
 
 # Restrict the fast path to ordinary sexagesimal coordinates. Astropy handles
 # other formats and boundary values (including its warnings for 60 seconds).
-# The patterns are matched against all values at once, one value per line.
-# The Dec pattern captures the separator (":" or "."), so that the second
-# separator must be the same; the RA (hour angle) pattern only accepts ":".
-_SEXAGESIMAL_LINES = {
-    False: re.compile(
-        r"^([+-]?[0-9]{1,3})([:.])([0-5][0-9])\2([0-5][0-9](?:\.[0-9]+)?)$",
+# The patterns match one value per line. The second separator must be the same
+# as the first, which must be ":" for RA (hour angle), and ":" or "." for Dec.
+_SEXAGESIMAL = {
+    hourangle: re.compile(
+        r"^([+-]?[0-9]{1,3})(" + sep + r")([0-5][0-9])\2"
+        r"([0-5][0-9](?:\.[0-9]+)?)$",
         re.MULTILINE,
-    ),
-    True: re.compile(
-        r"^([+-]?[0-9]{1,3}):([0-5][0-9]):([0-5][0-9](?:\.[0-9]+)?)$",
-        re.MULTILINE,
-    ),
+    )
+    for hourangle, sep in ((True, ":"), (False, "[:.]"))
 }
 
 
 def _parse_sexagesimal(values, hourangle=False):
     """Return an Angle array for common sky-model strings, or None to defer."""
-    # Match all values in one go. Each value must be one complete line, and
-    # every line must match, so a value containing a newline is rejected.
+    # Match all values in one go, one value per line, so that values must not
+    # contain line breaks
     try:
         text = "\n".join(values)
     except TypeError:
         return None  # not all values are strings
-    if text.count("\n") != max(len(values) - 1, 0):
-        return None
-    matches = _SEXAGESIMAL_LINES[hourangle].findall(text)
-    if len(matches) != len(values):
+    matches = _SEXAGESIMAL[hourangle].findall(text)
+    if len(matches) != len(values) or text.count("\n") != len(values) - 1:
         return None
 
-    if matches:
-        # Columns: first field, (Dec only: separator,) minutes, seconds
-        columns = list(zip(*matches))
-        if not hourangle:
-            del columns[1]
-        first, minutes, seconds = (
-            np.array(column, dtype=float) for column in columns
-        )
-    else:
-        first = minutes = seconds = np.empty(0)
+    first, _, minutes, seconds = zip(*matches)
+    first, minutes, seconds = (
+        np.array(x, dtype=float) for x in (first, minutes, seconds)
+    )
     if hourangle and np.any(np.abs(first) >= 24):
         return None
     if np.any(seconds >= 60):
