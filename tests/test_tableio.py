@@ -229,6 +229,42 @@ def test_lsm_skymodel_read_incomplete_spectral_index(
     )
 
 
+@pytest.mark.parametrize(
+    "coordinates",
+    [
+        [("-00:30:00", "-30.00.00"), ("06:00:00", "45:00:00")],
+        [("370.0", "100.0"), ("-10.0", "-100.0")],
+        [("12h30m00s", "-30.00.00"), ("06:00:00", "45:00:00")],
+    ],
+)
+def test_makesourcedb_fast_columns_match_ascii(tmp_path, coordinates):
+    header = "FORMAT = Name, Type, Ra, Dec, I, Q=0.25, OrientationIsAbsolute"
+    lines = [
+        f"s{i}, POINT, {ra}, {dec}, \t{1.25 + i % 2}\t, {q},"
+        for i, ((ra, dec), q) in enumerate(
+            zip(coordinates * 64, ["3", ""] * 64, strict=True)
+        )
+    ]
+    path = tmp_path / "model.sky"
+    path.write_text("\n".join([header, *lines]), encoding="utf-8")
+
+    names, _, defaults, meta = tableio.processFormatString(header)
+    expected = tableio.createTable(lines, meta, names, defaults)
+    actual = skyModelReader(path)
+
+    assert actual.colnames == expected.colnames
+    for name in actual.colnames:
+        col, ref = actual[name], expected[name]
+        assert type(col) is type(ref)
+        assert col.dtype == ref.dtype
+        assert col.unit == ref.unit
+        assert col.format == ref.format
+        np.testing.assert_array_equal(np.asarray(col), np.asarray(ref))
+        if hasattr(ref, "mask"):
+            np.testing.assert_array_equal(col.mask, ref.mask)
+            assert col.fill_value == ref.fill_value
+
+
 @pytest.mark.parametrize("as_angles", [False, True])
 def test_radec_normalization_matches_scalar(as_angles):
     """Vector normalization agrees at poles, wraps, and random coordinates."""
