@@ -260,8 +260,7 @@ def skyModelReader(fileName, header_start=0):
 
         # Read format line
         formatString = None
-        start = slice(header_start, None).indices(len(lines))[0]
-        for line in itertools.islice(lines, start, None):
+        for line in lines[header_start:]:
             if "format" in line.lower():
                 formatString = line
                 break
@@ -289,7 +288,7 @@ def skyModelReader(fileName, header_start=0):
 
     # Astropy handles CSV quoting. Inspect fields only if the file has quotes,
     # since those in the header or comments do not affect the source rows.
-    if has_quotes and any('"' in field for row in rows for field in row):
+    if has_quotes and any('"' in "".join(row) for row in rows):
         outlines = [",".join(row) for row in rows] + ["\n"]
         return createTable(outlines, metaDict, colNames, colDefaults)
     return createTable(None, metaDict, colNames, colDefaults, rows)
@@ -642,7 +641,9 @@ def _split_lines(lines, metaDict, colNames):
         if n_fields > name_index and fields[name_index].strip():
             if n_fields < n_cols:
                 fields += [" "] * (n_cols - n_fields)
-            rows.append(fields)
+            # Tuples of strings are not tracked by the garbage collector,
+            # which would otherwise scan the rows repeatedly
+            rows.append(tuple(fields))
         elif n_fields > 4 and line.replace(",", "").strip():
             patches.append(
                 [
@@ -658,7 +659,10 @@ def _split_lines(lines, metaDict, colNames):
 def _table_from_rows(rows, colNames, converters):
     """Convert split rows using Astropy's whitespace, mask and type rules.
 
-    Defer to the ASCII reader for irregular rows and overflowing integers.
+    Returns None, to defer to the ASCII reader, for rows with a wrong number
+    of fields, and for integers that overflow (see ``_convert_column``).
+    Coordinates that ``_parse_sexagesimal`` does not handle, and quoted fields
+    (see ``skyModelReader``), are left to astropy as well.
     """
     n_cols = len(colNames)
     if any(len(row) != n_cols for row in rows):
@@ -688,13 +692,13 @@ def _table_from_rows(rows, colNames, converters):
         vals = _strip_values(vals, first=i == 0, last=i == n_cols - 1)
         # Convert ordinary coordinates before building the table, avoiding
         # a temporary Unicode column and its conversion back to Python strings.
-        if is_coordinate and vals:
+        if is_coordinate:
             angles = _parse_sexagesimal(vals, hourangle=name == "Ra")
             if angles is not None:
                 columns.append(angles.degree)
                 continue
         mask = [v == "" for v in vals] if "" in vals else None
-        if mask:
+        if mask is not None:
             vals = ["0" if v == "" else v for v in vals]
 
         data = _convert_column(vals, column_converters, deduplicate=infer_type)
