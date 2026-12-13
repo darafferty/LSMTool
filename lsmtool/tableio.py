@@ -253,11 +253,15 @@ def skyModelReader(fileName, header_start=0):
     # Open the input file
     with open(fileName) as modelFile:
         log.debug("Reading {0}".format(fileName))
-        lines = modelFile.read().split("\n")
+        text = modelFile.read()
+        has_quotes = '"' in text
+        lines = text.split("\n")
+        del text
 
         # Read format line
         formatString = None
-        for line in lines[header_start:]:
+        start = slice(header_start, None).indices(len(lines))[0]
+        for line in itertools.islice(lines, start, None):
             if "format" in line.lower():
                 formatString = line
                 break
@@ -283,7 +287,11 @@ def skyModelReader(fileName, header_start=0):
         )
         return makeEmptyTable()
 
-    # Create table
+    # Astropy handles CSV quoting. Inspect fields only if the file has quotes,
+    # since those in the header or comments do not affect the source rows.
+    if has_quotes and any('"' in field for row in rows for field in row):
+        outlines = [",".join(row) for row in rows] + ["\n"]
+        return createTable(outlines, metaDict, colNames, colDefaults)
     return createTable(None, metaDict, colNames, colDefaults, rows)
 
 

@@ -265,6 +265,23 @@ def test_makesourcedb_fast_columns_match_ascii(tmp_path, coordinates):
             assert col.fill_value == ref.fill_value
 
 
+def test_makesourcedb_quoted_fields(tmp_path):
+    path = tmp_path / "quoted.sky"
+    path.write_text(
+        'FORMAT = Name, Type, Ra, Dec, I\n'
+        '"source", "POINT", "12:00:00", "+30.00.00", "1.5"\n',
+        encoding="utf-8",
+    )
+
+    table = skyModelReader(path)
+
+    assert list(table["Name"]) == ["source"]
+    assert list(table["Type"]) == ["POINT"]
+    np.testing.assert_allclose(table["Ra"], [180.0])
+    np.testing.assert_allclose(table["Dec"], [30.0])
+    np.testing.assert_array_equal(table["I"], [1.5])
+
+
 @pytest.mark.parametrize("as_angles", [False, True])
 def test_radec_normalization_matches_scalar(as_angles):
     """Vector normalization agrees at poles, wraps, and random coordinates."""
