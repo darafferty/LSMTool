@@ -384,8 +384,11 @@ def createTable(outlines, metaDict, colNames, colDefaults, rows=None):
                 spec_data.shape[1]
             )
         )
-        specCol = MaskedColumn(spec_data, mask=spec_mask, copy=False)
-        table.replace_column("SpectralIndex", specCol, copy=False)
+        specCol = MaskedColumn(name="SpectralIndex", data=spec_data)
+        specCol.mask = spec_mask
+        specIndx = table.keys().index("SpectralIndex")
+        table.remove_column("SpectralIndex")
+        table.add_column(specCol, index=specIndx)
 
     # Convert RA and Dec to Angle objects
     log.debug("Converting RA and Dec...")
@@ -399,12 +402,17 @@ def createTable(outlines, metaDict, colNames, colDefaults, rows=None):
     )
     RANorm, DecNorm = RADec2Angle(ra_raw, dec_raw)
 
-    table.replace_column(
-        "Ra", Column(RANorm, format=raformat, copy=False), copy=False
-    )
-    table.replace_column(
-        "Dec", Column(DecNorm, format=decformat, copy=False), copy=False
-    )
+    RACol = Column(name="Ra", data=RANorm)
+    RACol.format = raformat
+    RAIndx = table.keys().index("Ra")
+    table.remove_column("Ra")
+    table.add_column(RACol, index=RAIndx)
+
+    DecCol = Column(name="Dec", data=DecNorm)
+    DecCol.format = decformat
+    DecIndx = table.keys().index("Dec")
+    table.remove_column("Dec")
+    table.add_column(DecCol, index=DecIndx)
 
     table.columns["I"].format = fluxformat
 
@@ -707,15 +715,17 @@ def _table_from_rows(rows, colNames, converters):
 
 
 def _strip_values(values, first, last):
-    """Strip spaces and tabs from fields, and all whitespace at line ends."""
+    """
+    Strips values like astropy: spaces and tabs from each value, and all
+    whitespace from the start and end of each line (the first and last value).
+    """
     if first and last:
-        return list(map(str.strip, values))
-    padding = itertools.repeat(" \t")
+        return [v.strip() for v in values]
     if first:
-        return list(map(str.rstrip, map(str.lstrip, values), padding))
+        return [v.lstrip().rstrip(" \t") for v in values]
     if last:
-        return list(map(str.lstrip, map(str.rstrip, values), padding))
-    return list(map(str.strip, values, padding))
+        return [v.rstrip().lstrip(" \t") for v in values]
+    return [v.strip(" \t") for v in values]
 
 
 def _convert_column(values, converters, deduplicate):
