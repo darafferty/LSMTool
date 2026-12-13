@@ -268,7 +268,7 @@ def test_makesourcedb_fast_columns_match_ascii(tmp_path, coordinates):
 def test_makesourcedb_quoted_fields(tmp_path):
     path = tmp_path / "quoted.sky"
     path.write_text(
-        'FORMAT = Name, Type, Ra, Dec, I\n'
+        "FORMAT = Name, Type, Ra, Dec, I\n"
         '"source", "POINT", "12:00:00", "+30.00.00", "1.5"\n',
         encoding="utf-8",
     )
