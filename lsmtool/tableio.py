@@ -255,17 +255,21 @@ def skyModelReader(fileName, header_start=0):
         log.debug("Reading {0}".format(fileName))
         lines = modelFile.read().split("\n")
 
-    formatString = next(
-        (line for line in lines[header_start:] if "format" in line.lower()),
-        None,
-    )
+        # Read format line
+        formatString = None
+        for line in lines[header_start:]:
+            if "format" in line.lower():
+                formatString = line
+                break
     if formatString is None:
         raise IOError(
             "No valid format line found in file '{0}'.".format(fileName)
         )
 
     # Process the header
-    colNames, _, colDefaults, metaDict = processFormatString(formatString)
+    colNames, hasPatches, colDefaults, metaDict = processFormatString(
+        formatString
+    )
 
     # Split the source lines into fields, and store the patch positions
     log.debug("Reading file...")
@@ -308,32 +312,49 @@ def createTable(outlines, metaDict, colNames, colDefaults, rows=None):
     """
     log = logging.getLogger("LSMTool.Load")
 
-    # Keep names and boolean strings at their makesourcedb widths. Astropy
-    # before 4.1 expects positional converter keys.
-    widths = {
-        "Name": 100,
-        "Type": 100,
-        "Patch": 100,
-        "LogarithmicSI": 5,
-        "OrientationIsAbsolute": 5,
-    }
-    positional_keys = Version(astropy.__version__) < Version("4.1")
-    converters = {
-        f"col{i}" if positional_keys else name: [
-            ascii.convert_numpy(f"U{widths[name]}")
-        ]
-        for i, name in enumerate(colNames, start=1)
-        if name in widths
-    }
+    # Before loading table into an astropy Table object, set lengths of Name,
+    # Patch, and Type columns to 100 characters to ensure long names are not
+    # truncated. The LogarithmicSI and OrientationIsAbsolute columns are set
+    # to 5 characters to allow true/false values to be stored as strings without
+    # truncation. Due to a change in the astropy table API with v4.1, we have to
+    # check the version and use the appropriate column names
+    if Version(astropy.__version__) < Version("4.1"):
+        # Use the input column names for the converters
+        nameCol = "col{0}".format(colNames.index("Name") + 1)
+        typeCol = "col{0}".format(colNames.index("Type") + 1)
+        if "Patch" in colNames:
+            patchCol = "col{0}".format(colNames.index("Patch") + 1)
+        if "LogarithmicSI" in colNames:
+            logSICol = "col{0}".format(colNames.index("LogarithmicSI") + 1)
+        if "OrientationIsAbsolute" in colNames:
+            orienCol = "col{0}".format(
+                colNames.index("OrientationIsAbsolute") + 1
+            )
+    else:
+        # Use the output column names for the converters
+        nameCol = "Name"
+        typeCol = "Type"
+        patchCol = "Patch"
+        logSICol = "LogarithmicSI"
+        orienCol = "OrientationIsAbsolute"
+    converters = {}
+    converters[nameCol] = [ascii.convert_numpy("U100")]
+    converters[typeCol] = [ascii.convert_numpy("U100")]
+    if "Patch" in colNames:
+        converters[patchCol] = [ascii.convert_numpy("U100")]
+    if "LogarithmicSI" in colNames:
+        converters[logSICol] = [ascii.convert_numpy("U5")]
+    if "OrientationIsAbsolute" in colNames:
+        converters[orienCol] = [ascii.convert_numpy("U5")]
 
     log.debug("Creating table...")
-    table = (
-        _table_from_rows(rows, colNames, converters)
-        if rows is not None else None
-    )
+    table = None
+    if rows is not None:
+        table = _table_from_rows(rows, colNames, converters)
     if table is None:
         if outlines is None:
-            outlines = [",".join(row) for row in rows] + ["\n"]
+            outlines = [",".join(row) for row in rows]
+            outlines.append("\n")  # needed in case of single-line sky models
         table = Table.read(
             "\n".join(outlines),
             guess=False,
@@ -346,46 +367,71 @@ def createTable(outlines, metaDict, colNames, colDefaults, rows=None):
         )
 
     # Convert spectral index values from strings to arrays.
-    if "SpectralIndex" in table.colnames:
+    if "SpectralIndex" in table.keys():
         log.debug("Converting spectral indices...")
         spec_data, spec_mask = _parse_spectral_index(
             table["SpectralIndex"], colDefaults[colNames.index("SpectralIndex")]
         )
         log.debug(
-            "Maximum number of spectral-index terms in model: %d",
-            spec_data.shape[1],
+            "Maximum number of spectral-index terms in model: {0}".format(
+                spec_data.shape[1]
+            )
         )
-        specCol = MaskedColumn(spec_data, name="SpectralIndex", mask=spec_mask)
-        table.replace_column("SpectralIndex", specCol, copy=False)
+        specCol = MaskedColumn(name="SpectralIndex", data=spec_data)
+        specCol.mask = spec_mask
+        specIndx = table.keys().index("SpectralIndex")
+        table.remove_column("SpectralIndex")
+        table.add_column(specCol, index=specIndx)
 
     # Convert RA and Dec to Angle objects
     log.debug("Converting RA and Dec...")
+    # The fast path gives the coordinates in degrees already: converting those
+    # to lists would make RADec2Angle create an Angle for each value
     ra_raw, dec_raw = (
         data
-        if data.dtype.kind in "if" and not ma.isMaskedArray(data)
+        if data.dtype.kind == "f" and not ma.isMaskedArray(data)
         else data.tolist()
         for data in (table["Ra"].data, table["Dec"].data)
     )
-    ra, dec = RADec2Angle(ra_raw, dec_raw)
-    table.replace_column("Ra", Column(ra, format=raformat), copy=False)
-    table.replace_column("Dec", Column(dec, format=decformat), copy=False)
+    RANorm, DecNorm = RADec2Angle(ra_raw, dec_raw)
+
+    RACol = Column(name="Ra", data=RANorm)
+    RACol.format = raformat
+    RAIndx = table.keys().index("Ra")
+    table.remove_column("Ra")
+    table.add_column(RACol, index=RAIndx)
+
+    DecCol = Column(name="Dec", data=DecNorm)
+    DecCol.format = decformat
+    DecIndx = table.keys().index("Dec")
+    table.remove_column("Dec")
+    table.add_column(DecCol, index=DecIndx)
 
     table.columns["I"].format = fluxformat
 
     # Set column units and default values
-    for i, name in enumerate(colNames):
-        column = table[name]
-        unit = ALLOWED_COLUMN_UNITS[name.lower()]
-        log.debug("Setting units for column '%s' to %s", name, unit)
-        column.unit = unit
-
-        default = colDefaults[i] if hasattr(column, "filled") else None
-        if default is not None:
-            log.debug(
-                "Setting default value for column '%s' to %s", name, default
+    for i, colName in enumerate(colNames):
+        log.debug(
+            "Setting units for column '{0}' to {1}".format(
+                colName, ALLOWED_COLUMN_UNITS[colName.lower()]
             )
-            # MaskedColumn fill values must be scalar.
-            column.set_fill_value(0.0 if name == "SpectralIndex" else default)
+        )
+        table.columns[colName].unit = ALLOWED_COLUMN_UNITS[colName.lower()]
+
+        if (
+            hasattr(table.columns[colName], "filled")
+            and colDefaults[i] is not None
+        ):
+            fillVal = colDefaults[i]
+            log.debug(
+                "Setting default value for column '{0}' to {1}".format(
+                    colName, fillVal
+                )
+            )
+            if colName == "SpectralIndex":
+                # We cannot set the fill value to a list/array, so just use a float
+                fillVal = 0.0
+            table.columns[colName].set_fill_value(fillVal)
     table.meta = metaDict
 
     return table
@@ -553,19 +599,23 @@ def _split_lines(lines, metaDict, colNames):
     ]
     rows = []
     patches = []
-    for line in lines:
+    for raw_line in lines:
         # Ignore format line and comments
-        if not line or line[0] == "#" or (
-            line[0] in "fF" and line[:6].lower() == "format"
+        if (
+            not raw_line
+            or raw_line[0] == "#"
+            or (raw_line[0] in "fF" and raw_line[:6].lower() == "format")
         ):
             continue
 
         # Protect commas inside a bracketed spectral index before splitting.
-        before, opening, rest = line.partition("[")
-        if opening:
-            entry, closing, after = rest.rpartition("]")
-            if closing:
-                line = before + entry.strip("[]").replace(",", ";") + after
+        before, _, rest = raw_line.partition("[")
+        entry, closing, after = rest.rpartition("]")
+        line = (
+            before + entry.strip("[]").replace(",", ";") + after
+            if closing
+            else raw_line
+        )
         fields = line.split(",")
         n_fields = len(fields)
 
@@ -607,7 +657,6 @@ def _table_from_rows(rows, colNames, converters):
         return None
     values = list(itertools.chain.from_iterable(rows))
     default_converters = [ascii.convert_numpy(t) for t in (int, float, str)]
-    numeric_converters = default_converters[:2]
     size = len(rows)
 
     columns = []
@@ -627,28 +676,14 @@ def _table_from_rows(rows, colNames, converters):
         column_converters = converters.get(name) or converters.get(
             f"col{i + 1}", default_converters
         )
-        # Numeric converters already accept surrounding spaces and tabs.
-        # Keep the regular path for blanks and anything interpreted as text.
         infer_type = column_converters is default_converters
-        if (
-            infer_type and not is_coordinate and 0 < i < n_cols - 1
-            and len(vals) >= 128 and vals[0].strip(" \t") and ";" not in vals[0]
-        ):
-            data = _convert_column(vals, numeric_converters, deduplicate=True)
-            if data is not None:
-                columns.append(data)
-                continue
-        if i == 0:
-            vals = list(map(str.lstrip, vals))
-        if i == n_cols - 1:
-            vals = list(map(str.rstrip, vals))
-        vals = [v.strip(" \t") for v in vals]
+        vals = _strip_values(vals, first=i == 0, last=i == n_cols - 1)
         # Convert ordinary coordinates before building the table, avoiding
         # a temporary Unicode column and its conversion back to Python strings.
         if is_coordinate and vals:
-            degrees = _parse_sexagesimal(vals, hourangle=name == "Ra")
-            if degrees is not None:
-                columns.append(degrees)
+            angles = _parse_sexagesimal(vals, hourangle=name == "Ra")
+            if angles is not None:
+                columns.append(angles.degree)
                 continue
         mask = [v == "" for v in vals] if "" in vals else None
         if mask:
@@ -667,12 +702,26 @@ def _table_from_rows(rows, colNames, converters):
     return Table(columns, names=colNames, copy=False)
 
 
+def _strip_values(values, first, last):
+    """
+    Strips values like astropy: spaces and tabs from each value, and all
+    whitespace from the start and end of each line (the first and last value).
+    """
+    if first and last:
+        return [v.strip() for v in values]
+    if first:
+        return [v.lstrip().rstrip(" \t") for v in values]
+    if last:
+        return [v.rstrip().lstrip(" \t") for v in values]
+    return [v.strip(" \t") for v in values]
+
+
 def _convert_column(values, converters, deduplicate):
     """Apply Astropy converters, reusing conversions for repeated values."""
     count = len(values)
     inputs = values
     # Sample long columns before collecting distinct values.
-    if deduplicate and count >= 128 and len(set(values[::count // 16])) <= 8:
+    if deduplicate and count >= 128 and len(set(values[:: count // 16])) <= 8:
         distinct = list(dict.fromkeys(values))
         if len(distinct) <= 32:
             inputs = distinct
@@ -694,19 +743,29 @@ def _convert_column(values, converters, deduplicate):
 
 
 def _parse_spectral_index(column, default):
-    """Return spectral indices and a mask for padding.
+    """
+    Converts a SpectralIndex column to a 2D array and its mask.
 
-    Missing or unparseable entries use the default. Rows are padded to the
-    longest entry or default.
+    Parameters
+    ----------
+    column : astropy.table.Column or MaskedColumn
+        Entries with one number, or strings with terms separated by ';'.
+        Masked entries, and entries that cannot be parsed, get the default.
+    default : list of float
+        Default spectral index
+
+    Returns
+    -------
+    data : numpy.ndarray
+        Spectral indices, padded with zeros to the largest number of terms
+        (or that of the default, if larger)
+    mask : numpy.ndarray
+        True for the padded values
     """
     row_mask = ma.getmaskarray(column)
-    has_missing = row_mask.any()
-    values = ma.getdata(column)
-    if has_missing:
-        values = values[~row_mask]
+    values = ma.getdata(column)[~row_mask]
     if values.dtype.kind != "U":
-        terms = values.astype(float)
-        lengths = 1 if values.size else 0
+        terms, lengths = values.astype(float), 1
     else:
         entries = values.tolist()
         try:
@@ -723,15 +782,10 @@ def _parse_spectral_index(column, default):
             terms = list(itertools.chain.from_iterable(parsed))
             lengths = [len(entry) for entry in parsed]
 
-    lengths = np.asarray(lengths)
-    width = max(lengths.max(initial=0), len(default))
-    shape = (len(column), width)
-    if not has_missing and len(column) and np.all(lengths == width):
-        return np.asarray(terms).reshape(shape), np.zeros(shape, dtype=bool)
-
-    all_lengths = np.full(len(column), len(default))
+    all_lengths = np.full(len(row_mask), len(default))
     all_lengths[~row_mask] = lengths
-    mask = np.arange(width) >= all_lengths[:, np.newaxis]
+    max_len = max(all_lengths.max(initial=0), len(default))
+    mask = np.arange(max_len) >= all_lengths[:, np.newaxis]
     data = np.zeros(mask.shape)
     data[row_mask, : len(default)] = default
     data[~mask & ~row_mask[:, np.newaxis]] = terms
@@ -756,24 +810,36 @@ def _scalar_angles(angles):
 
 
 def _add_patch_positions(patches, metaDict):
-    """Store scalar patch Angles, using (0, 0) for missing coordinates."""
-    if not patches:
-        return
+    """
+    Stores the patch positions in ``metaDict``, as [RA, Dec] scalar Angles.
+
+    Parameters
+    ----------
+    patches : list
+        Name, RA and Dec strings of each patch. Empty RA or Dec strings give
+        a position of (0, 0).
+    metaDict : dict
+        Meta data
+    """
     coords = [(ra, dec) for _, ra, dec in patches if ra and dec]
-    positions = (
-        (ra[0], dec[0]) for ra, dec in itertools.starmap(RADec2Angle, coords)
-    )
     if coords:
-        # Batch ordinary sexagesimal positions. Other formats are parsed
-        # one patch at a time by the fallback iterator.
+        # Convert all positions in one go if they are ordinary sexagesimal
+        # strings, else each one separately
         ras, decs = zip(*coords)
-        ra = _parse_sexagesimal(ras, hourangle=True)
-        dec = _parse_sexagesimal(decs)
-        if ra is not None and dec is not None:
-            ra_norm, dec_norm = normalize_ra_dec(ra, dec)
+        ra_angle = _parse_sexagesimal(ras, hourangle=True)
+        dec_angle = _parse_sexagesimal(decs)
+        if ra_angle is not None and dec_angle is not None:
+            ra_norm, dec_norm = normalize_ra_dec(
+                ra_angle.degree, dec_angle.degree
+            )
             positions = zip(
                 _scalar_angles(Angle(ra_norm, unit=u.deg)),
                 _scalar_angles(Angle(dec_norm, unit=u.deg)),
+            )
+        else:
+            positions = (
+                (ra[0], dec[0])
+                for ra, dec in itertools.starmap(RADec2Angle, coords)
             )
     for name, ra, dec in patches:
         if ra and dec:
@@ -797,7 +863,7 @@ _INVALID_SEXAGESIMAL = {
 
 
 def _parse_sexagesimal(values, hourangle=False):
-    """Return degrees for ordinary sexagesimal strings, or None to defer."""
+    """Return an Angle array for common sky-model strings, or None to defer."""
     # Validate all values in one pass without allocating a match for each line.
     try:
         text = "\n".join(values)
@@ -815,9 +881,9 @@ def _parse_sexagesimal(values, hourangle=False):
             value if ":" in value else value.replace(".", ":", 2)
             for value in values
         )
-    first, minutes, seconds = np.fromstring(
-        text.replace(":", " "), sep=" "
-    ).reshape(-1, 3).T
+    first, minutes, seconds = (
+        np.fromstring(text.replace(":", " "), sep=" ").reshape(-1, 3).T
+    )
     if hourangle and np.any(np.abs(first) >= 24):
         return None
     if np.any(seconds >= 60):
@@ -828,8 +894,8 @@ def _parse_sexagesimal(values, hourangle=False):
     # the sign of negative zero in coordinates such as -00:30:00.
     magnitude = np.abs(first) + minutes / 60.0
     magnitude += seconds / 3600.0
-    degrees = np.copysign(magnitude, first)
-    return u.hourangle.to(u.deg, degrees) if hourangle else degrees
+    values = np.copysign(magnitude, first)
+    return Angle(values, unit="hourangle" if hourangle else "deg").to("deg")
 
 
 def _is_scalar(x):
@@ -866,39 +932,46 @@ def RADec2Angle(RA, Dec):
 
     if len(RA) and isinstance(RA[0], str):
         try:
-            ra = _parse_sexagesimal(RA, hourangle=True)
-            if ra is None:
-                ra = Angle(RA, unit=u.hourangle).degree
+            RAAngle = _parse_sexagesimal(RA, hourangle=True)
+            if RAAngle is None:
+                RAAngle = Angle(Angle(RA, unit=u.hourangle), unit=u.deg)
         except Exception as e:
             raise ValueError(
                 "RA not understood (must be string in "
                 "makesourcedb format or float in degrees): {0}".format(e)
             )
     else:
-        ra = Angle(RA, unit=u.deg).degree
+        RAAngle = Angle(RA, unit=u.deg)
 
     if len(Dec) and isinstance(Dec[0], str):
         try:
+            DecAngle = _parse_sexagesimal(Dec)
+            if DecAngle is None:
+                DecAngle = Angle(Dec, unit=u.deg)
+        except ValueError:
             try:
-                dec = _parse_sexagesimal(Dec)
-                if dec is None:
-                    dec = Angle(Dec, unit=u.deg).degree
-            except ValueError:
                 DecSex = [decstr.replace(".", ":", 2) for decstr in Dec]
-                dec = Angle(DecSex, unit=u.deg).degree
+                DecAngle = Angle(DecSex, unit=u.deg)
+            except Exception as e:
+                raise ValueError(
+                    "Dec not understood (must be string in "
+                    "makesourcedb format or float in degrees): {0}".format(e)
+                )
         except Exception as e:
             raise ValueError(
                 "Dec not understood (must be string in "
                 "makesourcedb format or float in degrees): {0}".format(e)
             )
     else:
-        dec = Angle(Dec, unit=u.deg).degree
+        DecAngle = Angle(Dec, unit=u.deg)
 
     # Match the paired-coordinate behavior of zip, without constructing an
     # Angle object for every individual coordinate. Work in degrees so input
     # Angle arrays in other units are handled consistently.
-    size = min(len(ra), len(dec))
-    RANorm, DecNorm = normalize_ra_dec(ra[:size], dec[:size])
+    size = min(len(RAAngle), len(DecAngle))
+    RANorm, DecNorm = normalize_ra_dec(
+        RAAngle.degree[:size], DecAngle.degree[:size]
+    )
 
     return Angle(RANorm, unit=u.deg), Angle(DecNorm, unit=u.deg)
 
