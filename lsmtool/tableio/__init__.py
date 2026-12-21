@@ -4,3 +4,14 @@ Defines astropy.table reader and writer functions for the following formats
   - ds9 (writer only)
   - kvis (writer only)
 """
+
+from astropy.io import registry
+from astropy.table import Table
+
+from .casa_region import casaRegionWriter
+
+# ---------------------------------------------------------------------------- #
+
+
+# Register the file reader, identifier, and writer functions with astropy.io
+registry.register_writer("casa", Table, casaRegionWriter)
