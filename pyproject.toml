@@ -140,7 +140,7 @@ exclude = [
     "lsmtool/lsmtool.py",
     "lsmtool/operations",
     "lsmtool/operations_lib.py",
-    "lsmtool/tableio.py",
+    "lsmtool/tableio",
     "tests/test_lsmtool.py",
 ]
 
