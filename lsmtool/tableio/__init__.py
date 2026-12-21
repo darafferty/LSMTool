@@ -12,11 +12,13 @@ from .casa_region import casaRegionWriter
 from .ds9 import ds9RegionWriter
 from .factor_directions import factorDirectionsWriter
 from .kvis import kvisAnnWriter
+from .lsm import lsmWriter
 
 # ---------------------------------------------------------------------------- #
 
 
 # Register the file reader, identifier, and writer functions with astropy.io
+registry.register_writer("lsm", Table, lsmWriter)
 registry.register_writer("ds9", Table, ds9RegionWriter)
 registry.register_writer("kvis", Table, kvisAnnWriter)
 registry.register_writer("casa", Table, casaRegionWriter)
