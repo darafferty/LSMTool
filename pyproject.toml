@@ -69,7 +69,7 @@ benchmarks = [
     "lsmtool[tests]",
     "pytest-benchmark>=5.3.1",
 ]
-dev = [ "lsmtool[benchmarks,docs,tests]", "pyproject-fmt", "ruff" ]
+dev = [ "lsmtool[benchmarks,docs,tests]", "pyproject-fmt>=2.31.4", "ruff" ]
 
 [project.urls]
 Documentation = "https://lsmtool.readthedocs.io/en/latest/"
@@ -81,7 +81,7 @@ correct_gaussian_orientation = "lsmtool.correct_gaussian_orientation:main"
 convert_oskar_skymodel = "lsmtool.convert_oskar_skymodel:main"
 
 [dependency-groups]
-dev = [ "pyproject-fmt", "ruff" ]
+dev = [ "pyproject-fmt>=2.31.4", "ruff" ]
 docs = [ "lsmtool[docs]" ]
 sofia = [ "lsmtool[sofia]" ]
 tests = [ "lsmtool[tests]" ]
