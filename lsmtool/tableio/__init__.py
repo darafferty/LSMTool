@@ -14,6 +14,21 @@ from .factor_directions import factorDirectionsWriter
 from .kvis import kvisAnnWriter
 from .lsm import lsmWriter
 from .makesourcedb import skyModelIdentify, skyModelReader, skyModelWriter
+from .vo import coneSearch
+from .specification import FORMAT_LINE_REGEX
+
+__all__ = [
+    "casaRegionWriter",
+    "ds9RegionWriter",
+    "factorDirectionsWriter",
+    "kvisAnnWriter",
+    "lsmWriter",
+    "skyModelIdentify",
+    "skyModelReader",
+    "skyModelWriter",
+    "coneSearch",
+    "FORMAT_LINE_REGEX",
+]
 
 # ---------------------------------------------------------------------------- #
 
