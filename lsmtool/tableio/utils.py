@@ -1,10 +1,4 @@
-"""
-Defines astropy.table reader and writer functions for the following formats
-  - makesourcedb/BBS (reader and writer)
-  - ds9 (writer only)
-  - kvis (writer only)
-"""
-
+# std
 import numbers
 import os
 import re
@@ -14,28 +8,21 @@ import astropy.io.ascii as ascii
 import astropy.units as u
 import numpy as np
 import numpy.ma as ma
+
+# third-party
 import pyvo as vo
-from astropy.coordinates import Angle, SkyCoord
-from astropy.table import Column, MaskedColumn, Table
-from packaging.version import Version
+from astropy.coordinates import Angle
+from astropy.table import Table
 
-from .operations_lib import normalize_ra_dec
+# relative
+from ..operations_lib import normalize_ra_dec
 
+# Restrict the fast path to ordinary sexagesimal coordinates. Astropy handles
+# other formats and boundary values (including its warnings for 60 seconds).
+_SEXAGESIMAL = re.compile(
+    r"([+-]?[0-9]{1,3})([:.])([0-5][0-9])\2([0-5][0-9](?:\.[0-9]+)?)"
+)
 
-_EXPECTED_LSM_COLUMN_NAMES = [
-    "component_id",
-    "source_id",
-    "ra_deg",
-    "dec_deg",
-    "a_arcsec",
-    "b_arcsec",
-    "pa_deg",
-    "spec_idx",
-    "log_spec_idx",
-    "i_pol_jy",
-    "ref_freq_hz",
-    "epoch",
-]
 
 def raformat(val):
     """
@@ -92,13 +79,6 @@ def fluxformat(val):
         return "{}".format(val)
     else:
         return "{0:0.3f}".format(val)
-
-
-# Restrict the fast path to ordinary sexagesimal coordinates. Astropy handles
-# other formats and boundary values (including its warnings for 60 seconds).
-_SEXAGESIMAL = re.compile(
-    r"([+-]?[0-9]{1,3})([:.])([0-5][0-9])\2([0-5][0-9](?:\.[0-9]+)?)"
-)
 
 
 def _parse_sexagesimal(values, hourangle=False):
