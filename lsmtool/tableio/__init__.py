@@ -10,6 +10,7 @@ from astropy.table import Table
 
 from .casa_region import casaRegionWriter
 from .ds9 import ds9RegionWriter
+from .factor_directions import factorDirectionsWriter
 
 # ---------------------------------------------------------------------------- #
 
@@ -17,3 +18,4 @@ from .ds9 import ds9RegionWriter
 # Register the file reader, identifier, and writer functions with astropy.io
 registry.register_writer("ds9", Table, ds9RegionWriter)
 registry.register_writer("casa", Table, casaRegionWriter)
+registry.register_writer("factor", Table, factorDirectionsWriter)
