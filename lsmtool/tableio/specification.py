@@ -92,12 +92,6 @@ ALLOWED_COLUMN_DEFAULTS = {
 
 REQUIRED_COLUMN_NAMES = ["Name", "Type", "Ra", "Dec", "I"]
 
-ALLOWED_VO_SERVICES = {
-    "nvss": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/65&amp;",
-    "wenss": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/62A&amp;",
-    "vlssr": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/97&amp;",
-}
-
 FORMAT_LINE_REGEX = re.compile(
     r"""(?xsmi)
     \#?\s*                      # optional comment opens format string
