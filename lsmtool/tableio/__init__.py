@@ -13,11 +13,15 @@ from .ds9 import ds9RegionWriter
 from .factor_directions import factorDirectionsWriter
 from .kvis import kvisAnnWriter
 from .lsm import lsmWriter
+from .makesourcedb import skyModelIdentify, skyModelReader, skyModelWriter
 
 # ---------------------------------------------------------------------------- #
 
 
 # Register the file reader, identifier, and writer functions with astropy.io
+registry.register_reader("makesourcedb", Table, skyModelReader)
+registry.register_identifier("makesourcedb", Table, skyModelIdentify)
+registry.register_writer("makesourcedb", Table, skyModelWriter)
 registry.register_writer("lsm", Table, lsmWriter)
 registry.register_writer("ds9", Table, ds9RegionWriter)
 registry.register_writer("kvis", Table, kvisAnnWriter)
