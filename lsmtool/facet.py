@@ -1272,7 +1272,7 @@ def filter_skymodel(polygon, skymodel, wcs, invert=False):
     return facet.filter_skymodel(skymodel, invert)
 
 
-def facet_region_writer(table, filename):
+def write_region(table, filename):
     """
     Writes the model patches to a ds9 facet region file.
 
