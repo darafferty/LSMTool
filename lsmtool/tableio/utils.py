@@ -8,13 +8,10 @@ import astropy
 import astropy.units as u
 import numpy as np
 import numpy.ma as ma
-
-# third-party
 import pyvo as vo
 from astropy.coordinates import Angle
 from astropy.table import Table
 
-# relative
 from ..operations_lib import normalize_ra_dec
 
 # Restrict the fast path to ordinary sexagesimal coordinates. Astropy handles
