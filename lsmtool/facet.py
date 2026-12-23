@@ -1320,7 +1320,7 @@ def write_region(table, filename):
     # Make the ds9 region file
     lines = [
         "# Region file format: DS9 version 4.0",
-        'global color=green font="helvetica 10 normal"'
+        'global color=green font="helvetica 10 normal" '
         "select=1 highlite=1 edit=1 move=1 delete=1 include=1 fixed=0 source=1",
         "fk5",
     ]
