@@ -14,8 +14,8 @@ from .factor_directions import factorDirectionsWriter
 from .kvis import kvisAnnWriter
 from .lsm import lsmWriter
 from .makesourcedb import skyModelIdentify, skyModelReader, skyModelWriter
-from .query import coneSearch
 from .specification import FORMAT_LINE_REGEX
+from .vo import coneSearch
 
 __all__ = [
     "casaRegionWriter",

@@ -4,8 +4,8 @@ from ast import literal_eval
 import numpy as np
 from astropy.table import Table
 
-from .query import convertExternalTable
 from .specification import FORMAT_LINE_REGEX
+from .vo import convertExternalTable
 
 COLUMN_NAMES = [
     "component_id",

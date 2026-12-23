@@ -32,15 +32,15 @@ from .operations_lib import (
 )
 from .tableio.lsm import loadTableFromLSM, validateLSMFormat
 from .tableio.makesourcedb import createTable, processFormatString, processLine
-from .tableio.query import (
+from .tableio.specification import ALLOWED_COLUMN_NAMES
+from .tableio.utils import RADec2Angle, broadcastTable, makeEmptyTable
+from .tableio.vo import (
     ALLOWED_REMOTE_SERVICES,
     ALLOWED_SURVEYS,
     ALLOWED_VO_SERVICES,
     coneSearch,
     get_survey,
 )
-from .tableio.specification import ALLOWED_COLUMN_NAMES
-from .tableio.utils import RADec2Angle, broadcastTable, makeEmptyTable
 
 
 class SkyModel(object):
