@@ -13,6 +13,7 @@ import scipy
 import shapely
 from astropy.coordinates import Angle, SkyCoord
 from astropy.io import registry
+from astropy.table import Table
 from astropy.wcs import WCS
 from matplotlib import patches
 from mocpy import MOC
