@@ -1295,7 +1295,8 @@ def write_region(table, filename):
         *(
             normalize_ra_dec(*table.meta[patch_name])
             for patch_name in patch_names
-        )
+        ),
+        strict=True,
     )
 
     # Do the tessellation
@@ -1324,14 +1325,14 @@ def write_region(table, filename):
         "fk5",
     ]
     for name, center_coord, vertices in zip(
-        facet_names, facet_points, facet_polys
+        facet_names, facet_points, facet_polys, strict=False
     ):
         radec_list = ", ".join((f"{ra}, {dec}" for ra, dec in vertices))
-        name = f" # text={{{name}}}" if name else ""
+        name_text = f" # text={{{name}}}" if name else ""
         lines.extend(
             [
                 f"polygon({radec_list})",
-                f"point({center_coord[0]}, {center_coord[1]}){name}",
+                f"point({center_coord[0]}, {center_coord[1]}){name_text}",
             ]
         )
 
