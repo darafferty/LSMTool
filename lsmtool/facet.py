@@ -1291,24 +1291,24 @@ def write_region(table, filename):
     # Get the positions of the calibration patches
     table = table.group_by("Patch")
     patch_names = table.groups.keys["Patch"]
-    patch_ra = []
-    patch_dec = []
-    for patch_name in patch_names:
-        coords = normalize_ra_dec(*table.meta[patch_name])
-        patch_ra.append(coords.ra)
-        patch_dec.append(coords.dec)
+    patch_ra, patch_dec = zip(
+        *(
+            normalize_ra_dec(*table.meta[patch_name])
+            for patch_name in patch_names
+        )
+    )
 
     # Do the tessellation
     facet_points, facet_polys = tessellate(
-        SkyCoord(patch_ra, patch_dec, unit="deg"),
+        SkyCoord(list(patch_ra), list(patch_dec), unit="deg"),
         SkyCoord(table.meta["refRA"], table.meta["refDec"], unit="deg"),
         [table.meta["width"], table.meta["width"]],
     )
 
-    # For each facet, match the correct name (some patches in the sky model may have
-    # been filtered out if they lie outside the bounding box)
+    # For each facet, match the correct name (some patches in the sky model may
+    # have been filtered out if they lie outside the bounding box)
     facet_names = []
-    for ra, dec, name in zip(patch_ra, patch_dec, patch_names):
+    for ra, dec, name in zip(patch_ra, patch_dec, patch_names, strict=True):
         for facet_point in facet_points:
             if np.isclose(ra, facet_point[0]) and np.isclose(
                 dec, facet_point[1]
@@ -1317,29 +1317,23 @@ def write_region(table, filename):
                 break
 
     # Make the ds9 region file
-    lines = []
-    lines.append(
-        "# Region file format: DS9 version 4.0\nglobal color=green "
-        'font="helvetica 10 normal" select=1 highlite=1 edit=1 '
-        "move=1 delete=1 include=1 fixed=0 source=1\nfk5\n"
-    )
+    lines = [
+        "# Region file format: DS9 version 4.0",
+        'global color=green font="helvetica 10 normal"'
+        "select=1 highlite=1 edit=1 move=1 delete=1 include=1 fixed=0 source=1",
+        "fk5",
+    ]
     for name, center_coord, vertices in zip(
         facet_names, facet_points, facet_polys
     ):
-        radec_list = []
-        for ra, dec in vertices:
-            radec_list.append("{0}, {1}".format(ra, dec))
-        lines.append("polygon({0})\n".format(", ".join(radec_list)))
-        if name is None:
-            lines.append(
-                "point({0}, {1})\n".format(center_coord[0], center_coord[1])
-            )
-        else:
-            lines.append(
-                "point({0}, {1}) # text={{{2}}}\n".format(
-                    center_coord[0], center_coord[1], name
-                )
-            )
+        radec_list = ", ".join((f"{ra}, {dec}" for ra, dec in vertices))
+        name = f" # text={{{name}}}" if name else ""
+        lines.extend(
+            [
+                f"polygon({radec_list})",
+                f"point({center_coord[0]}, {center_coord[1]}){name}",
+            ]
+        )
 
     log.debug("Writing facet region file to %s", filename)
     Path(filename).write_text("\n".join(lines) + "\n")
