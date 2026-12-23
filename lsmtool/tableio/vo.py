@@ -20,14 +20,15 @@ from .specification import (
 from .utils import RADec2Angle, decformat, fluxformat, makeEmptyTable, raformat
 
 # Define the various non-VO URLs used for downloading sky models
-TGSS_URL = "http://tgssadr.strw.leidenuniv.nl/cgi-bin/gsmv5.cgi"
+TGSS_URL = "https://tgssadr.strw.leidenuniv.nl/cgi-bin/gsmv5.cgi"
 GSM_URL = "https://lcs165.lofar.eu/cgi-bin/gsmv1.cgi"
 LOTSS_URL = "https://vo.astron.nl/lotss_dr3/q/gaus_cone/form"
+VIZIER_URL = "https://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII"
 
 ALLOWED_VO_SERVICES = {
-    "nvss": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/65&amp;",
-    "wenss": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/62A&amp;",
-    "vlssr": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/97&amp;",
+    "nvss": f"{VIZIER_URL}/65&amp;",
+    "wenss": f"{VIZIER_URL}/62A&amp;",
+    "vlssr": f"{VIZIER_URL}/97&amp;",
 }
 ALLOWED_SURVEYS = {
     "lotss": "LoTSS",
