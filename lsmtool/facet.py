@@ -12,8 +12,6 @@ import numpy as np
 import scipy
 import shapely
 from astropy.coordinates import Angle, SkyCoord
-from astropy.io import registry
-from astropy.table import Table
 from astropy.wcs import WCS
 from matplotlib import patches
 from mocpy import MOC
@@ -1343,9 +1341,5 @@ def write_region(table, filename):
                 )
             )
 
-    log.debug("Writing facet region file to {0}".format(filename))
-    with open(filename, "w") as f:
-        f.writelines(lines)
-
-
-registry.register_writer("facet", Table, facet_region_writer)
+    log.debug("Writing facet region file to %s", filename)
+    Path(filename).write_text("\n".join(lines) + "\n")
