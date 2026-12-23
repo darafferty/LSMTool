@@ -30,21 +30,6 @@ __all__ = [
     "FORMAT_LINE_REGEX",
 ]
 
-from .specification import FORMAT_LINE_REGEX
-
-
-__all__ = [
-    "casaRegionWriter",
-    "ds9RegionWriter",
-    "factorDirectionsWriter",
-    "kvisAnnWriter",
-    "lsmWriter",
-    "skyModelIdentify",
-    "skyModelReader",
-    "skyModelWriter",
-    "FORMAT_LINE_REGEX",
-]
-
 # ---------------------------------------------------------------------------- #
 
 

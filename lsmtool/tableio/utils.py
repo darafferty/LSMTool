@@ -4,17 +4,14 @@ import os
 import re
 import urllib.parse
 
-import astropy.io.ascii as ascii
+import astropy
 import astropy.units as u
 import numpy as np
 import numpy.ma as ma
-
-# third-party
 import pyvo as vo
 from astropy.coordinates import Angle
 from astropy.table import Table
 
-# relative
 from ..operations_lib import normalize_ra_dec
 
 # Restrict the fast path to ordinary sexagesimal coordinates. Astropy handles
@@ -226,9 +223,9 @@ def makeEmptyTable():
     colNames = ["Name", "Type", "Ra", "Dec", "I"]
     converters = {}
     nameCol = "col{0}".format(colNames.index("Name") + 1)
-    converters[nameCol] = [ascii.convert_numpy("U100")]
+    converters[nameCol] = [astropy.io.ascii.convert_numpy("U100")]
     typeCol = "col{0}".format(colNames.index("Type") + 1)
-    converters[typeCol] = [ascii.convert_numpy("U100")]
+    converters[typeCol] = [astropy.io.ascii.convert_numpy("U100")]
     table = Table.read(
         outlines,
         guess=False,
