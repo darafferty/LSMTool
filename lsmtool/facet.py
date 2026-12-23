@@ -18,12 +18,12 @@ from mocpy import MOC
 from shapely.geometry import Polygon
 from shapely.ops import split as split_shape
 
-from . import tableio
 from .constants import WCS_ORIGIN, WCS_PIXEL_SCALE
 from .download_skymodel import download_skymodel
 from .io import check_file_exists, load
 from .operations_lib import make_wcs, normalize_ra_dec
 from .skymodel import SkyModel
+from .tableio.utils import makeEmptyTable
 
 # Module constants
 # ---------------------------------------------------------------------------- #
@@ -348,7 +348,7 @@ class Facet(object):
             self.log.warning(
                 "The Pan-STARRS catalog could not be successfully downloaded"
             )
-            skymodel = tableio.makeEmptyTable()
+            skymodel = makeEmptyTable()
 
         return skymodel
 

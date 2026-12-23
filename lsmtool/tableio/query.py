@@ -17,7 +17,7 @@ from .specification import (
     ALLOWED_COLUMN_UNITS,
     REQUIRED_COLUMN_NAMES,
 )
-from .utils import RADec2Angle, makeEmptyTable
+from .utils import RADec2Angle, decformat, fluxformat, makeEmptyTable, raformat
 
 # Define the various non-VO URLs used for downloading sky models
 TGSS_URL = "http://tgssadr.strw.leidenuniv.nl/cgi-bin/gsmv5.cgi"

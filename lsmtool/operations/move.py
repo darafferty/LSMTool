@@ -125,7 +125,7 @@ def move(LSM, name, position=None, shift=None, xyshift=None, fitsFile=None):
             if len(indx) > 1:
                 raise ValueError('Only one source can be moved to a new position')
             try:
-                RANorm, DecNorm = tableio.RADec2Angle(position[0], position[1])
+                RANorm, DecNorm = tableio.utils.RADec2Angle(position[0], position[1])
                 table['Ra'][indx] = RANorm[0]
                 table['Dec'][indx] = DecNorm[0]
             except Exception as e:
@@ -156,7 +156,7 @@ def move(LSM, name, position=None, shift=None, xyshift=None, fitsFile=None):
                 if len(indx) > 1:
                     raise ValueError('Only one source can be moved to a new position')
                 try:
-                    RANorm, DecNorm = tableio.RADec2Angle(position[0], position[1])
+                    RANorm, DecNorm = tableio.utils.RADec2Angle(position[0], position[1])
                 except Exception as e:
                     raise ValueError('Could not parse position: {0}'.format(e))
                 table.meta[name] = [RANorm[0], DecNorm[0]]
@@ -176,7 +176,7 @@ def move(LSM, name, position=None, shift=None, xyshift=None, fitsFile=None):
                     xy[0] += xyshift[0]
                     xy[1] += xyshift[1]
                     RADec = w.wcs_pix2world(xy, 1)
-                    RANorm, DecNorm = tableio.RADec2Angle(RADec[0], RADec[1])
+                    RANorm, DecNorm = tableio.utils.RADec2Angle(RADec[0], RADec[1])
                     table.meta[name] = [RANorm[0], RANorm[0]]
             LSM.table = table
         else:

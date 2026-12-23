@@ -18,14 +18,14 @@
 # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 import logging
+from ..tableio.specification import ALLOWED_COLUMN_NAMES
+
 
 log = logging.getLogger('LSMTool.ADD')
 log.debug('Loading ADD module.')
 
 
 def run(step, parset, LSM):
-
-    from ..tableio import ALLOWED_COLUMN_NAMES
 
     outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
     colNamesVals = {}

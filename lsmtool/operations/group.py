@@ -396,7 +396,7 @@ def addEvery(LSM):
     Decs = LSM.getColValues('Dec', units='degree')
     patchDict = {}
     for name, ra, dec in zip(names, RAs, Decs):
-        RANorm, DecNorm = tableio.RADec2Angle(ra, dec)
+        RANorm, DecNorm = tableio.utils.RADec2Angle(ra, dec)
         patchDict.update({name: [RANorm[0], DecNorm[0]]})
     LSM.table.meta.update(patchDict)
     LSM.setColValues('Patch', names, index=2)

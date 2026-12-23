@@ -1,5 +1,7 @@
 import io
 import logging
+import re
+from copy import deepcopy
 
 import astropy
 import numpy as np
@@ -14,6 +16,7 @@ from .specification import (
     ALLOWED_COLUMN_UNITS,
     REQUIRED_COLUMN_NAMES,
 )
+from .utils import RADec2Angle, decformat, fluxformat, makeEmptyTable, raformat
 
 
 def skyModelIdentify(origin, *args, **kwargs):
@@ -364,14 +367,14 @@ def createTable(outlines, metaDict, colNames, colDefaults):
         logSICol = "LogarithmicSI"
         orienCol = "OrientationIsAbsolute"
     converters = {}
-    converters[nameCol] = [ascii.convert_numpy("U100")]
-    converters[typeCol] = [ascii.convert_numpy("U100")]
+    converters[nameCol] = [astropy.io.ascii.convert_numpy("U100")]
+    converters[typeCol] = [astropy.io.ascii.convert_numpy("U100")]
     if "Patch" in colNames:
-        converters[patchCol] = [ascii.convert_numpy("U100")]
+        converters[patchCol] = [astropy.io.ascii.convert_numpy("U100")]
     if "LogarithmicSI" in colNames:
-        converters[logSICol] = [ascii.convert_numpy("U5")]
+        converters[logSICol] = [astropy.io.ascii.convert_numpy("U5")]
     if "OrientationIsAbsolute" in colNames:
-        converters[orienCol] = [ascii.convert_numpy("U5")]
+        converters[orienCol] = [astropy.io.ascii.convert_numpy("U5")]
 
     log.debug("Creating table...")
     table = Table.read(

@@ -19,8 +19,7 @@ from astropy.io.ascii import InconsistentTableError
 from astropy.table import Column, Table
 from astropy.wcs import WCS
 
-# relative
-from . import operations, tableio
+from . import operations
 from .operations_lib import (
     apply_beam as apply_beam_operation,
 )
@@ -31,7 +30,17 @@ from .operations_lib import (
     make_wcs,
     normalize_ra_dec,
 )
-from .tableio import createTable, processFormatString, processLine
+from .tableio.lsm import loadTableFromLSM, validateLSMFormat
+from .tableio.makesourcedb import createTable, processFormatString, processLine
+from .tableio.query import (
+    ALLOWED_REMOTE_SERVICES,
+    ALLOWED_SURVEYS,
+    ALLOWED_VO_SERVICES,
+    coneSearch,
+    get_survey,
+)
+from .tableio.specification import ALLOWED_COLUMN_NAMES
+from .tableio.utils import RADec2Angle, broadcastTable, makeEmptyTable
 
 
 class SkyModel(object):
@@ -107,7 +116,7 @@ class SkyModel(object):
             else:
                 # If filename does not point to a VO query, assume it points to
                 # a local file.
-                if str(filename).lower() in tableio.ALLOWED_REMOTE_SERVICES:
+                if str(filename).lower() in ALLOWED_REMOTE_SERVICES:
                     self.log.warning(
                         "It appears from the filename that you may be trying to"
                         " query a VO service. If so, you must provide values "
@@ -172,9 +181,9 @@ class SkyModel(object):
             Table containing the source catalog returned by the remote service.
         """
 
-        if tableio.validateLSMFormat(filename):
+        if validateLSMFormat(filename):
             with self._load_context(filename, f"LSM file {filename!r}"):
-                return tableio.loadTableFromLSM(filename)
+                return loadTableFromLSM(filename)
 
         with self._load_context(filename, f"file {filename}"):
             return Table.read(filename, format="makesourcedb")
@@ -204,20 +213,20 @@ class SkyModel(object):
             If the specified VO service is not recognized or the query fails.
         """
         key = service.lower()
-        if key not in tableio.ALLOWED_REMOTE_SERVICES:
+        if key not in ALLOWED_REMOTE_SERVICES:
             raise ValueError(
                 f"VO service {service!r} not understood. Must be one of "
-                f"{tableio.ALLOWED_REMOTE_SERVICES}. If you want instead to "
+                f"{ALLOWED_REMOTE_SERVICES}. If you want instead to "
                 "load a model from a local file, do not set vo_position or "
                 f"vo_radius."
             )
 
-        if key in tableio.ALLOWED_VO_SERVICES:
-            query = tableio.coneSearch
+        if key in ALLOWED_VO_SERVICES:
+            query = coneSearch
             description = f"VO service {service}"
 
-        if key in tableio.ALLOWED_SURVEYS:
-            query = tableio.get_survey
+        if key in ALLOWED_SURVEYS:
+            query = get_survey
             description = f"{service} survey"
 
         with self._load_context(f"{key}_vo", description, vo_position):
@@ -236,7 +245,7 @@ class SkyModel(object):
                     self.__class__.__name__,
                 )
                 self._filename = None
-                return tableio.makeEmptyTable()
+                return makeEmptyTable()
 
     @contextlib.contextmanager
     def _load_context(self, filename, service, vo_position=None):
@@ -493,14 +502,14 @@ class SkyModel(object):
         """
         if isinstance(col_name, str):
             col_name_lower = col_name.lower()
-            if col_name_lower not in tableio.ALLOWED_COLUMN_NAMES:
+            if col_name_lower not in ALLOWED_COLUMN_NAMES:
                 if not quiet:
                     raise ValueError(
                         f"Column name {col_name!r} is not a valid makesourcedb "
                         "column."
                     )
                 return None
-            col_name_key = tableio.ALLOWED_COLUMN_NAMES[col_name_lower]
+            col_name_key = ALLOWED_COLUMN_NAMES[col_name_lower]
             if col_name_key not in self.table.keys() and only_existing:
                 if not quiet:
                     raise ValueError(
@@ -512,11 +521,11 @@ class SkyModel(object):
             col_name_lower = [c.lower() for c in col_name]
             for name in col_name_lower[:]:
                 bad_names = []
-                if name not in tableio.ALLOWED_COLUMN_NAMES:
+                if name not in ALLOWED_COLUMN_NAMES:
                     bad_names.append(name)
                     col_name_lower.remove(name)
                 else:
-                    col_name_key = tableio.ALLOWED_COLUMN_NAMES[name]
+                    col_name_key = ALLOWED_COLUMN_NAMES[name]
                     if col_name_key not in self.table.keys():
                         bad_names.append(name)
                         col_name_lower.remove(name)
@@ -534,9 +543,7 @@ class SkyModel(object):
                     )
             if len(col_name_lower) == 0:
                 return None
-            col_name_key = [
-                tableio.ALLOWED_COLUMN_NAMES[n] for n in col_name_lower
-            ]
+            col_name_key = [ALLOWED_COLUMN_NAMES[n] for n in col_name_lower]
         else:
             col_name_key = None
 
@@ -686,7 +693,7 @@ class SkyModel(object):
                 self.table.remove_column("Y")
 
             if positions:
-                ra_norm, dec_norm = tableio.RADec2Angle(
+                ra_norm, dec_norm = RADec2Angle(
                     *map(list, zip(*positions, strict=True))
                 )
                 patch_dict = dict(
@@ -798,7 +805,7 @@ class SkyModel(object):
 
             for patch, pos in patch_dict.items():
                 if isinstance(pos[0], str) or isinstance(pos[0], float):
-                    ra, dec = tableio.RADec2Angle(*pos)
+                    ra, dec = RADec2Angle(*pos)
                     # Each patch stores scalar Angles, not length-one arrays.
                     self.table.meta[patch] = [ra[0], dec[0]]
                 else:
@@ -1815,7 +1822,7 @@ class SkyModel(object):
             s_ra = self.getColValues("RA")
             s_dec = self.getColValues("Dec")
 
-        ra, dec = tableio.RADec2Angle(ra, dec)
+        ra, dec = RADec2Angle(ra, dec)
 
         dist = self._calculate_separation(s_ra, s_dec, ra, dec)
         if units is not None:
@@ -2027,7 +2034,7 @@ class SkyModel(object):
 
         tfile = tempfile.NamedTemporaryFile()
         self.table.write(tfile, format="votable")
-        tableio.broadcastTable(tfile.name)
+        broadcastTable(tfile.name)
         tfile.close()
 
     def _clean(self):

@@ -17,6 +17,9 @@
 # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 import logging
+from itertools import groupby
+from ..tableio.specification import ALLOWED_COLUMN_NAMES,  ALLOWED_COLUMN_DEFAULTS
+
 log = logging.getLogger('LSMTool.Filter')
 
 
@@ -286,13 +289,7 @@ def parseFilter(filterExpression):
     Takes a filter expression and returns tuple of (property, operation, val,
     units), all as strings.
     """
-    try:
-        from ..tableio import ALLOWED_COLUMN_NAMES
-        from ..tableio import ALLOWED_COLUMN_DEFAULTS
-    except:
-        from .tableio import ALLOWED_COLUMN_NAMES
-        from .tableio import ALLOWED_COLUMN_DEFAULTS
-    from itertools import groupby
+
 
     # Get operator function
     filterOper, filterOperStr = convertOperStr(filterExpression)
