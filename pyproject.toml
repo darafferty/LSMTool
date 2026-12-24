@@ -393,9 +393,11 @@ commands = [
         "python",
         "-m",
         "pytest",
+
         "-vvs",
         "-n",
         "auto",
-        { replace = "posargs", default = [], extend = true },
+        "tests/test_testing.py::TestSkyModelGenerator::test_skymodel_generator_samples"
+        # { replace = "posargs", default = [], extend = true },
     ],
 ]

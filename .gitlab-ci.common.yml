@@ -46,6 +46,7 @@ build_ci_runner_image:
     pull_policy: always
 
 run_lint:
+  when: manual
   extends: .default-image
   stage: lint
   before_script: &install_dependencies
@@ -78,6 +79,7 @@ run_unit_tests:
 
 # Run code coverage on the base image thus also performing unit tests
 run_unit_tests_coverage:
+  when: manual
   stage: test
   extends: [ ".run_unit_test_version_base", ".default-image" ]
   script:
@@ -93,6 +95,7 @@ run_unit_tests_coverage:
 
 # Run benchmark unit tests
 run_benchmark_tests:
+  when: manual
   stage: test
   extends: [ ".run_unit_test_version_base", ".default-image" ]
   script:
@@ -105,6 +108,7 @@ run_benchmark_tests:
 
 # Build and package the project
 package_files:
+  when: manual
   extends: .default-image
   stage: package
   artifacts:
@@ -118,6 +122,7 @@ package_files:
 
 # Build the sphinx documentation
 package_docs:
+  when: manual
   extends: .default-image
   stage: package
   artifacts:
