@@ -136,10 +136,12 @@ def coneSearch(VOService, position, radius):
         position = [RANorm[0].value, DecNorm[0].value]
     except TypeError:
         raise ValueError("VO query positon not understood.")
+
     try:
         radius = Angle(radius, unit="degree").value
     except TypeError:
         raise ValueError("VO query radius not understood.")
+
     try:
         VOcatalog = vo.conesearch(url, position, radius=radius)
     except vo.dal.exceptions.DALAccessError as e:
@@ -155,6 +157,7 @@ def coneSearch(VOService, position, radius):
         log.error("No sources found. Sky model is empty.")
         table = makeEmptyTable()
         return table
+
     table = convertExternalTable(
         table,
         columnMapping[VOService.lower()],
@@ -391,12 +394,17 @@ def queryNonVOService(url, format="makesourcedb"):
     # directories like /tmp may be too small
     with tempfile.NamedTemporaryFile(dir=os.getcwd()) as outFile:
         cmd = ["wget", "-nv", "-O", outFile.name, url]
-        cp = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+
+        try:
+            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired as e:
+            raise ConnectionError("Catalog download timed out.") from e
+
         if cp.returncode != 0:
             raise ConnectionError(cp.stderr)
 
-        # Read the first character to check for an empty file, as VO queries that return no sources
-        # result in empty files
+        # Read the first character to check for an empty file, as VO queries
+        # that return no sources result in empty files
         if not outFile.read(1):
             table = makeEmptyTable()
         else:
