@@ -1679,12 +1679,17 @@ def queryNonVOService(url, format="makesourcedb"):
     # directories like /tmp may be too small
     with tempfile.NamedTemporaryFile(dir=os.getcwd()) as outFile:
         cmd = ["wget", "-nv", "-O", outFile.name, url]
-        cp = subprocess.run(cmd, capture_output=True, text=True)
+
+        try:
+            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired as e:
+            raise ConnectionError("Catalog download timed out.") from e
+
         if cp.returncode != 0:
             raise ConnectionError(cp.stderr)
 
-        # Read the first character to check for an empty file, as VO queries that return no sources
-        # result in empty files
+        # Read the first character to check for an empty file, as VO queries
+        # that return no sources result in empty files
         if not outFile.read(1):
             table = makeEmptyTable()
         else:
