@@ -393,7 +393,7 @@ commands = [
         "python",
         "-m",
         "pytest",
-        "-vv",
+        "-vvs",
         "-n",
         "auto",
         { replace = "posargs", default = [], extend = true },

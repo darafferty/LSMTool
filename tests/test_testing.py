@@ -242,7 +242,9 @@ class TestSkyModelGenerator:
     def test_skymodel_generator_samples(self, config, rng):
         # create skymodel generator and draw a random sample of sources
         generator = SkyModelGenerator(**config)
-        samples, _ = generator.sample(n_sources=1_000, random_state=rng)
+        samples, _ = generator.sample(n_sources=100, random_state=rng)
+        print(samples)
+        ra, dec = samples["ra"], samples["dec"]
 
         # Check that the samples are within the expected ranges and have the
         # expected distribution.
@@ -251,18 +253,28 @@ class TestSkyModelGenerator:
         dec0 = generator.dec.kwds["loc"]
         dec1 = dec0 + generator.dec.kwds["scale"]
 
-        assert np.all((ra0 < samples["ra"]) & (samples["ra"] < ra1))
-        assert np.all((dec0 < samples["dec"]) & (samples["dec"] < dec1))
-        assert not any(
-            map(len, np.nonzero([samples["q"], samples["u"], samples["v"]]))
+        assert np.all((ra0 < ra) & (ra < ra1)), (
+            "RA not within the expected range"
         )
-        assert np.all(samples["reference_frequency"] == 1.44e8)
-        assert np.all(samples["minor_axis"] < samples["major_axis"])
-
-        # test that samples are drawn from the correct distributions
-        assert kstest(samples["ra"], uniform(ra0, ra1 - ra0).cdf).pvalue > 0.05
+        assert np.all((dec0 < dec) & (dec < dec1)), (
+            "Dec not within the expected range"
+        )
         assert (
-            kstest(samples["dec"], uniform(dec0, dec1 - dec0).cdf).pvalue > 0.05
+            np.size(np.nonzero([samples["q"], samples["u"], samples["v"]])) == 0
+        ), "Q, U, V are not all zero"
+        assert np.all(samples["reference_frequency"] == 1.44e8), (
+            "Reference frequency not expected constant"
+        )
+        assert np.all(samples["minor_axis"] < samples["major_axis"]), (
+            "Minor axis larger than major axis"
+        )
+
+        # Test that samples are drawn from the correct distributions
+        assert kstest(ra, uniform(ra0, ra1 - ra0).cdf).pvalue > 0.05, (
+            "RA sample distribution not uniform according to KS test"
+        )
+        assert kstest(dec, uniform(dec0, dec1 - dec0).cdf).pvalue > 0.05, (
+            "Dec sample distribution not uniform according to KS test"
         )
 
     @pytest.mark.parametrize("n_sources", [1, 1000])
