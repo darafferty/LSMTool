@@ -1283,7 +1283,6 @@ def write_region(table, filename):
         Input sky model table; must have patches defined
     filename : str
         Output file to which the sky model is written
-
     """
 
     log = logging.getLogger("LSMTool.Write")
@@ -1292,16 +1291,15 @@ def write_region(table, filename):
     table = table.group_by("Patch")
     patch_names = table.groups.keys["Patch"]
     patch_ra, patch_dec = zip(
-        *(
-            normalize_ra_dec(*table.meta[patch_name])
-            for patch_name in patch_names
-        ),
-        strict=True,
+        *(table.meta[patch_name] for patch_name in patch_names)
+    )
+    patch_ra, patch_dec = normalize_ra_dec(
+        Angle(list(patch_ra)), Angle(list(patch_dec))
     )
 
     # Do the tessellation
     facet_points, facet_polys = tessellate(
-        SkyCoord(list(patch_ra), list(patch_dec), unit="deg"),
+        SkyCoord(patch_ra, patch_dec, unit="deg"),
         SkyCoord(table.meta["refRA"], table.meta["refDec"], unit="deg"),
         [table.meta["width"], table.meta["width"]],
     )
