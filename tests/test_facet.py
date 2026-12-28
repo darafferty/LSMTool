@@ -1517,3 +1517,25 @@ def test_split_large_facets_handles_ra_wrap(tmp_path):
         assert facet.moc.contains_skycoords(
             SkyCoord(point[0], point[1], unit="deg")
         )[0]
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        pytest.param("single", id="single patch"),
+        pytest.param("every", id="multiple patches"),
+    ],
+)
+def test_facet_write(tmp_path, sky_no_patches, group):
+    """Write ds9 facet file."""
+
+    # Note: differences in the libraries used can cause slight differences in
+    # the resulting facet file, so it is not possible to compare with a
+    # reference file. Instead, we just check that the file exists.
+
+    facet_path = tmp_path / "facet.reg"
+    sky_no_patches.group(group)
+    sky_no_patches.write(facet_path, format="facet", clobber=True)
+
+    # check that the file exists
+    assert facet_path.is_file()
