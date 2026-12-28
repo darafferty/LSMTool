@@ -1291,7 +1291,7 @@ def write_region(table, filename):
     table = table.group_by("Patch")
     patch_names = table.groups.keys["Patch"]
     patch_ra, patch_dec = zip(
-        *(table.meta[patch_name] for patch_name in patch_names)
+        *(table.meta[patch_name] for patch_name in patch_names), strict=True
     )
     patch_ra, patch_dec = normalize_ra_dec(
         Angle(list(patch_ra)), Angle(list(patch_dec))

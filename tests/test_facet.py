@@ -140,11 +140,11 @@ class TestFacet:
     def facet_class(self, request):
         return request.param
 
-    @pytest.fixture()
+    @pytest.fixture
     def constructor_kws(self, facet_class):
         return self._constructor_kws[facet_class]
 
-    @pytest.fixture()
+    @pytest.fixture
     def expected_namespace(self, facet_class):
         return self._expected_namespace[facet_class]
 
@@ -185,7 +185,7 @@ class TestFacet:
             )
 
     # ------------------------------------------------------------------------ #
-    @pytest.fixture()
+    @pytest.fixture
     def facet(self, mocker):
         """
         Fixture to create a facet for testing.
@@ -202,7 +202,7 @@ class TestFacet:
 
         return facet
 
-    @pytest.fixture()
+    @pytest.fixture
     def mock_download_panstarrs(self, mocker, request, facet):
         """
         Fixture to mock the download_panstarrs method of the
@@ -356,7 +356,7 @@ class TestDS9RegionFile:
         """
         return test_data_path / request.param
 
-    @pytest.fixture()
+    @pytest.fixture
     def expected_facet_attributes(self, ds9_region_file):
         if ds9_region_file.name == "test.reg":
             return [
