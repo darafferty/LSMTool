@@ -1294,7 +1294,8 @@ def write_region(table, filename):
         *(table.meta[patch_name] for patch_name in patch_names), strict=True
     )
     patch_ra, patch_dec = normalize_ra_dec(
-        Angle(list(patch_ra)), Angle(list(patch_dec))
+        Angle(list(patch_ra), unit="deg"),
+        Angle(list(patch_dec), unit="deg"),
     )
 
     # Do the tessellation
