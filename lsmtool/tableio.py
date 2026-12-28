@@ -122,20 +122,19 @@ ALLOWED_COLUMN_DEFAULTS = {
 
 REQUIRED_COLUMN_NAMES = ["Name", "Type", "Ra", "Dec", "I"]
 
-ALLOWED_VO_SERVICES = {
-    "nvss": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/65&amp;",
-    "wenss": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/62A&amp;",
-    "vlssr": "http://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII/97&amp;",
-}
-ALLOWED_SURVEYS = {"lotss": "LoTSS", "tgss": "TGSS", "gsm": "GSM", }
-ALLOWED_REMOTE_SERVICES = {*ALLOWED_VO_SERVICES, *ALLOWED_SURVEYS}
-
-
-# Define the various non-VO URLs used for downloading sky models
-TGSS_URL = "http://tgssadr.strw.leidenuniv.nl/cgi-bin/gsmv5.cgi"
+TGSS_URL = "https://tgssadr.strw.leidenuniv.nl/cgi-bin/gsmv5.cgi"
 GSM_URL = "https://lcs165.lofar.eu/cgi-bin/gsmv1.cgi"
 LOTSS_URL = "https://vo.astron.nl/lotss_dr3/q/gaus_cone/form"
+VIZIER_URL = "https://vizier.u-strasbg.fr/viz-bin/votable/-A?-source=VIII"
 
+ALLOWED_VO_SERVICES = {
+    "nvss": f"{VIZIER_URL}/65&amp;",
+    "wenss": f"{VIZIER_URL}/62A&amp;",
+    "vlssr": f"{VIZIER_URL}/97&amp;",
+}
+
+ALLOWED_SURVEYS = {"lotss": "LoTSS", "tgss": "TGSS", "gsm": "GSM", }
+ALLOWED_REMOTE_SERVICES = {*ALLOWED_VO_SERVICES, *ALLOWED_SURVEYS}
 
 _EXPECTED_LSM_COLUMN_NAMES = [
     "component_id",
@@ -1680,12 +1679,17 @@ def queryNonVOService(url, format="makesourcedb"):
     # directories like /tmp may be too small
     with tempfile.NamedTemporaryFile(dir=os.getcwd()) as outFile:
         cmd = ["wget", "-nv", "-O", outFile.name, url]
-        cp = subprocess.run(cmd, capture_output=True, text=True)
+
+        try:
+            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired as e:
+            raise ConnectionError("Catalog download timed out.") from e
+
         if cp.returncode != 0:
             raise ConnectionError(cp.stderr)
 
-        # Read the first character to check for an empty file, as VO queries that return no sources
-        # result in empty files
+        # Read the first character to check for an empty file, as VO queries
+        # that return no sources result in empty files
         if not outFile.read(1):
             table = makeEmptyTable()
         else:
