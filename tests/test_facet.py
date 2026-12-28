@@ -1539,3 +1539,18 @@ def test_facet_write(tmp_path, sky_no_patches, group):
 
     # check that the file exists
     assert facet_path.is_file()
+
+
+def test_facet_write_custom_patch_positions(tmp_path, sky_no_patches):
+    """
+    Test that we can write a skymodel after setting the patch positions with
+    custom unitless values (which are assumed to be in degrees).
+    """
+
+    facet_path = tmp_path / "facet.reg"
+    sky_no_patches.group("single")
+    sky_no_patches.setPatchPositions({"Patch": [263, 52]})
+    sky_no_patches.write(facet_path, format="facet", clobber=True)
+
+    # check that the file exists
+    assert facet_path.is_file()
