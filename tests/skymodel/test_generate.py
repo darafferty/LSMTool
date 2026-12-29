@@ -8,11 +8,7 @@ from scipy.stats import kstest
 from scipy.stats.distributions import uniform
 
 from lsmtool import load
-from lsmtool.testing import (
-    SkyModelGenerator,
-    Uniform,
-    check_skymodels_equal,
-)
+from lsmtool.testing import SkyModelGenerator, Uniform
 
 
 class TestSkyModelGenerator:
