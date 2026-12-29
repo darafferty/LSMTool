@@ -26,7 +26,8 @@ from lsmtool.facet import (
 from lsmtool.io import load
 from lsmtool.operations_lib import make_wcs
 from lsmtool.skymodel import SkyModel
-from lsmtool.testing import SkyModelGenerator, Uniform, get_context
+from lsmtool.skymodel.generate import SkyModelGenerator, Uniform
+from lsmtool.testing import get_context
 
 # ---------------------------------------------------------------------------- #
 

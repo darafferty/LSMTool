@@ -14,7 +14,7 @@ from scipy.stats._distn_infrastructure import rv_sample
 from scipy.stats.distributions import rv_continuous, rv_frozen, uniform
 
 from ..io import PathLike
-from .utils import format_coordinates
+from ..utils import format_coordinates
 
 
 class Constant(rv_sample):

@@ -18,7 +18,7 @@ from lsmtool.convert_oskar_skymodel import (
     read_oskar_skymodel,
     write_to_makesourcedb,
 )
-from lsmtool.testing import SkyModelGenerator
+from lsmtool.skymodel.generate import SkyModelGenerator
 
 # ---------------------------------------------------------------------------- #
 # Module constants

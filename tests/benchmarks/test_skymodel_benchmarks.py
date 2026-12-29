@@ -7,7 +7,7 @@ import math
 import pytest
 
 import lsmtool
-from lsmtool.testing import SkyModelGenerator
+from lsmtool.skymodel.generate import SkyModelGenerator
 
 try:
     import pytest_benchmark  # noqa
