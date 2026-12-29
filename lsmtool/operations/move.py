@@ -19,16 +19,20 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.MOVE')
-log.debug('Loading MOVE module.')
+log = logging.getLogger("LSMTool.MOVE")
+log.debug("Loading MOVE module.")
 
 
 def run(step, parset, LSM):
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
-    name = parset.getString('.'.join(["LSMTool.Steps", step, "Name"]), '' )
-    position = parset.getStringVector('.'.join(["LSMTool.Steps", step, "Position"]), [] )
-    shift = parset.getStringVector('.'.join(["LSMTool.Steps", step, "Shift"]), [] )
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
+    name = parset.getString(".".join(["LSMTool.Steps", step, "Name"]), "")
+    position = parset.getStringVector(
+        ".".join(["LSMTool.Steps", step, "Position"]), []
+    )
+    shift = parset.getStringVector(
+        ".".join(["LSMTool.Steps", step, "Shift"]), []
+    )
 
     if len(position) < 2:
         position = None
@@ -43,7 +47,7 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result
@@ -99,17 +103,20 @@ def move(LSM, name, position=None, shift=None, xyshift=None, fitsFile=None):
         >>> move(LSM, '*', xyshift=[10, 0], fitsFile='image.fits')
 
     """
-    from .. import tableio
-    from astropy.io.fits import getheader
     from astropy import wcs
+    from astropy.io.fits import getheader
+
+    from .. import tableio
 
     if len(LSM) == 0:
-        log.error('Sky model is empty.')
+        log.error("Sky model is empty.")
         return
 
     if fitsFile is not None:
         if xyshift is None:
-            log.warning("A FITS file is specified, but no xyshift is specified.")
+            log.warning(
+                "A FITS file is specified, but no xyshift is specified."
+            )
         hdr = getheader(fitsFile, 1)
         w = wcs.WCS(hdr)
     elif xyshift is not None:
@@ -117,36 +124,38 @@ def move(LSM, name, position=None, shift=None, xyshift=None, fitsFile=None):
     if position is None and shift is None and xyshift is None:
         raise ValueError("One of positon, shift, or xyshift must be specified.")
 
-    sourceNames = LSM.getColValues('Name')
+    sourceNames = LSM.getColValues("Name")
     table = LSM.table.copy()
     indx = LSM._get_name_index(name)
     if indx is not None:
         if position is not None:
             if len(indx) > 1:
-                raise ValueError('Only one source can be moved to a new position')
+                raise ValueError(
+                    "Only one source can be moved to a new position"
+                )
             try:
                 RANorm, DecNorm = tableio.RADec2Angle(position[0], position[1])
-                table['Ra'][indx] = RANorm[0]
-                table['Dec'][indx] = DecNorm[0]
+                table["Ra"][indx] = RANorm[0]
+                table["Dec"][indx] = DecNorm[0]
             except Exception as e:
-                raise ValueError('Could not parse position: {0}'.format(e))
+                raise ValueError("Could not parse position: {0}".format(e))
         if shift is not None:
             for ind in indx:
-                RA = LSM.table['Ra'][ind] + Angle(shift[0], unit='degree')
-                Dec = LSM.table['Dec'][ind] + Angle(shift[1], unit='degree')
+                RA = LSM.table["Ra"][ind] + Angle(shift[0], unit="degree")
+                Dec = LSM.table["Dec"][ind] + Angle(shift[1], unit="degree")
                 RANorm, DecNorm = tableio.RADec2Angle(RA, Dec)
-                table['Ra'][ind] = RANorm[0]
-                table['Dec'][ind] = DecNorm[0]
+                table["Ra"][ind] = RANorm[0]
+                table["Dec"][ind] = DecNorm[0]
         if xyshift is not None:
             for ind in indx:
-                radec = np.array([LSM.table['Ra'][ind], LSM.table['Dec'][ind]])
+                radec = np.array([LSM.table["Ra"][ind], LSM.table["Dec"][ind]])
                 xy = w.wcs_world2pix(radec, 1)
                 xy[0] += xyshift[0]
                 xy[1] += xyshift[1]
                 RADec = w.wcs_pix2world(xy, 1)
                 RANorm, DecNorm = tableio.RADec2Angle(RADec[0], RADec[1])
-                table['Ra'][ind] = RANorm[0]
-                table['Dec'][ind] = DecNorm[0]
+                table["Ra"][ind] = RANorm[0]
+                table["Dec"][ind] = DecNorm[0]
         LSM.table = table
     elif LSM.hasPatches:
         indx = LSM._get_name_index(name, patch=True)
@@ -154,18 +163,22 @@ def move(LSM, name, position=None, shift=None, xyshift=None, fitsFile=None):
         if indx is not None:
             if position is not None:
                 if len(indx) > 1:
-                    raise ValueError('Only one source can be moved to a new position')
+                    raise ValueError(
+                        "Only one source can be moved to a new position"
+                    )
                 try:
-                    RANorm, DecNorm = tableio.RADec2Angle(position[0], position[1])
+                    RANorm, DecNorm = tableio.RADec2Angle(
+                        position[0], position[1]
+                    )
                 except Exception as e:
-                    raise ValueError('Could not parse position: {0}'.format(e))
+                    raise ValueError("Could not parse position: {0}".format(e))
                 table.meta[name] = [RANorm[0], DecNorm[0]]
             if shift is not None:
                 for ind in indx:
                     pname = patchNames[ind]
                     position = LSM.table.meta[name]
-                    RA = position[0] + Angle(shift[0], unit='degree')
-                    Dec = position[1] + Angle(shift[1], unit='degree')
+                    RA = position[0] + Angle(shift[0], unit="degree")
+                    Dec = position[1] + Angle(shift[1], unit="degree")
                     RANorm, DecNorm = tableio.RADec2Angle(RA, Dec)
                     table.meta[name] = [RANorm[0], DecNorm[0]]
             if xyshift is not None:
@@ -186,9 +199,9 @@ def move(LSM, name, position=None, shift=None, xyshift=None, fitsFile=None):
 
     history = "'{0}' by {1} deg".format(name, shift)
     if position is not None:
-        history += ', moved to {0}'.format(position)
+        history += ", moved to {0}".format(position)
     if shift is not None:
-        history += ', shifted by {1} degrees'.format(shift)
+        history += ", shifted by {1} degrees".format(shift)
     if xyshift is not None:
-        history += ', shifted by {1} pixels'.format(shift)
+        history += ", shifted by {1} pixels".format(shift)
     LSM._add_history("Move ({0})".format(history))

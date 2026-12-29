@@ -19,13 +19,13 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.UNGROUP')
-log.debug('Loading UNGROUP module.')
+log = logging.getLogger("LSMTool.UNGROUP")
+log.debug("Loading UNGROUP module.")
 
 
 def run(step, parset, LSM):
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '')
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
 
     try:
         LSM.ungroup()
@@ -35,7 +35,7 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result

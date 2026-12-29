@@ -22,14 +22,16 @@
 
 import numpy as np
 
-class Patch():
+
+class Patch:
     def __init__(self, name, ra, dec, flux):
         self.name = name
         self.ra = ra
         self.dec = dec
         self.flux = flux
 
-class Cluster():
+
+class Cluster:
     def __init__(self, name, patch):
         self.name = name
         self.init_patch = patch
@@ -56,35 +58,39 @@ class Cluster():
         """
         update the self.centroid_ra, self.centroid_dec, self.mid_ra, self.mid_dec
         """
-        self.centroid_ra = self.init_patch.ra*self.init_patch.flux
-        self.centroid_dec = self.init_patch.dec*self.init_patch.flux
+        self.centroid_ra = self.init_patch.ra * self.init_patch.flux
+        self.centroid_dec = self.init_patch.dec * self.init_patch.flux
         min_ra = np.inf
         max_ra = -np.inf
         min_dec = np.inf
         max_dec = -np.inf
 
         for patch in self.patches:
-            self.centroid_ra += patch.ra*patch.flux
-            self.centroid_dec += patch.dec*patch.flux
-            if patch.ra < min_ra: min_ra = patch.ra
-            if patch.ra > max_ra: max_ra = patch.ra
-            if patch.dec < min_dec: min_dec = patch.dec
-            if patch.dec > max_dec: max_dec = patch.dec
+            self.centroid_ra += patch.ra * patch.flux
+            self.centroid_dec += patch.dec * patch.flux
+            if patch.ra < min_ra:
+                min_ra = patch.ra
+            if patch.ra > max_ra:
+                max_ra = patch.ra
+            if patch.dec < min_dec:
+                min_dec = patch.dec
+            if patch.dec > max_dec:
+                max_dec = patch.dec
 
         self.centroid_ra /= self.total_cluster_flux()
         self.centroid_dec /= self.total_cluster_flux()
-        self.mid_ra = min_ra + (max_ra - min_ra)/2.
-        self.mid_dec = min_dec + (max_dec - min_dec)/2.
+        self.mid_ra = min_ra + (max_ra - min_ra) / 2.0
+        self.mid_dec = min_dec + (max_dec - min_dec) / 2.0
 
 
 def ratohms_string(ra):
     rah, ram, ras = ratohms(ra)
-    return str(rah) + ':' + str(ram) + ':' +str(round(ras,2))
+    return str(rah) + ":" + str(ram) + ":" + str(round(ras, 2))
 
 
 def dectodms_string(dec):
     decd, decm, decs = dectodms(dec)
-    return str(decd) + '.' + str(decm) + '.' +str(round(decs,2))
+    return str(decd) + "." + str(decm) + "." + str(round(decs, 2))
 
 
 def compute_patch_center(LSM, applyBeam=False):
@@ -92,40 +98,46 @@ def compute_patch_center(LSM, applyBeam=False):
     Return the patches names, central (weighted) RA and DEC and total flux
     """
     data = LSM.table
-    patch_names = np.unique(data['Name'])
-    fluxes = LSM.getColValues('I', applyBeam=applyBeam)
+    patch_names = np.unique(data["Name"])
+    fluxes = LSM.getColValues("I", applyBeam=applyBeam)
     patches = []
 
     for patch_name in patch_names:
-        comp_ids = np.where(data['Name'] == patch_name)[0]
+        comp_ids = np.where(data["Name"] == patch_name)[0]
 
-        patch_ra    = 0.
-        patch_dec   = 0.
-        weights_ra  = 0.
-        weights_dec = 0.
-        patch_flux  = 0.
+        patch_ra = 0.0
+        patch_dec = 0.0
+        weights_ra = 0.0
+        weights_dec = 0.0
+        patch_flux = 0.0
         for comp_id in comp_ids:
-
-            comp_ra   = data['Ra'][comp_id]
-            comp_dec  = data['Dec'][comp_id]
+            comp_ra = data["Ra"][comp_id]
+            comp_dec = data["Dec"][comp_id]
             comp_flux = fluxes[comp_id]
 
             # calculate the average weighted patch center, and patch flux
-            patch_flux  += comp_flux
-            patch_ra    += comp_ra * comp_flux
-            patch_dec   += comp_dec * comp_flux
-            weights_ra  += comp_flux
+            patch_flux += comp_flux
+            patch_ra += comp_ra * comp_flux
+            patch_dec += comp_dec * comp_flux
+            weights_ra += comp_flux
             weights_dec += comp_flux
 
-        patches.append(Patch(patch_name, patch_ra/weights_ra, patch_dec/weights_dec, patch_flux))
+        patches.append(
+            Patch(
+                patch_name,
+                patch_ra / weights_ra,
+                patch_dec / weights_dec,
+                patch_flux,
+            )
+        )
 
     return patches
 
 
 def angsep2(ra1, dec1, ra2, dec2):
     """Returns angular separation between two coordinates (all in degrees)"""
-    from astropy.coordinates import FK5
     import astropy.units as u
+    from astropy.coordinates import FK5
 
     coord1 = FK5(ra1, dec1, unit=(u.degree, u.degree))
     coord2 = FK5(ra2, dec2, unit=(u.degree, u.degree))
@@ -133,25 +145,33 @@ def angsep2(ra1, dec1, ra2, dec2):
     return coord1.separation(coord2)
 
 
-def create_clusters(LSM, patches_orig, Q, applyBeam=False, root='Patch', pad_index=False):
+def create_clusters(
+    LSM, patches_orig, Q, applyBeam=False, root="Patch", pad_index=False
+):
     """
     Clusterize all the patches of the skymodel iteratively around the brightest patches
     """
+    from astropy import units as u
     from astropy.coordinates import SkyCoord
     from astropy.coordinates.matching import match_coordinates_sky
-    from astropy import units as u
 
     # sort the patches by brightest first
-    idx = np.argsort([patch.flux for patch in patches_orig])[::-1] # -1 to reverse sort
+    idx = np.argsort([patch.flux for patch in patches_orig])[
+        ::-1
+    ]  # -1 to reverse sort
     patches = list(np.array(patches_orig)[idx])
 
     # initialize clusters with the brightest patches
     clusters = []
     for i, patch in enumerate(patches[0:Q]):
         if pad_index:
-            clusters.append(Cluster(root+'_'+str(i).zfill(int(np.ceil(np.log10(Q)))), patch))
+            clusters.append(
+                Cluster(
+                    root + "_" + str(i).zfill(int(np.ceil(np.log10(Q)))), patch
+                )
+            )
         else:
-            clusters.append(Cluster(root+'_'+str(i), patch))
+            clusters.append(Cluster(root + "_" + str(i), patch))
 
     # Iterate until no changes in which patch belongs to which cluster
     count = 1
@@ -166,10 +186,14 @@ def create_clusters(LSM, patches_orig, Q, applyBeam=False, root='Patch', pad_ind
         clusterRAs = []
         clusterDecs = []
         if LSM.hasPatches:
-            clusterRA, clusterDec = LSM.getPatchPositions(method='wmean',
-                asArray=True, applyBeam=applyBeam, perPatchProjection=False)
+            clusterRA, clusterDec = LSM.getPatchPositions(
+                method="wmean",
+                asArray=True,
+                applyBeam=applyBeam,
+                perPatchProjection=False,
+            )
             clusterNames = LSM.getPatchNames()
-            patches_orig = LSM.getColValues('Name')
+            patches_orig = LSM.getColValues("Name")
         else:
             clusterRA = [cluster.centroid_ra for cluster in clusters]
             clusterDec = [cluster.centroid_dec for cluster in clusters]
@@ -183,10 +207,12 @@ def create_clusters(LSM, patches_orig, Q, applyBeam=False, root='Patch', pad_ind
             clusterRAs.append(clusterRA[cindx])
             clusterDecs.append(clusterDec[cindx])
 
-        catalog1 = SkyCoord(clusterRAs, clusterDecs,
-            unit=(u.degree, u.degree), frame='fk5')
-        catalog2 = SkyCoord(patchRAs, patchDecs,
-            unit=(u.degree, u.degree), frame='fk5')
+        catalog1 = SkyCoord(
+            clusterRAs, clusterDecs, unit=(u.degree, u.degree), frame="fk5"
+        )
+        catalog2 = SkyCoord(
+            patchRAs, patchDecs, unit=(u.degree, u.degree), frame="fk5"
+        )
         matchIdx, d2d, d3d = match_coordinates_sky(catalog2, catalog1)
 
         for i, patch in zip(matchIdx, patches):
@@ -203,13 +229,12 @@ def create_clusters(LSM, patches_orig, Q, applyBeam=False, root='Patch', pad_ind
         patches_seq_old = patches_seq
 
         # Make output patch column
-        patchNames = [''] * len(patches)
-        patchNames_orig = LSM.getColValues('Name').tolist()
+        patchNames = [""] * len(patches)
+        patchNames_orig = LSM.getColValues("Name").tolist()
         for c in clusters:
             for p in c.patches:
                 patchNames[patchNames_orig.index(p.name)] = c.name
 
-        LSM.setColValues('Patch', patchNames, index=2)
+        LSM.setColValues("Patch", patchNames, index=2)
         LSM._updateGroups()
     return np.array(patchNames)
-

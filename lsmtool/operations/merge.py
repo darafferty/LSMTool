@@ -19,16 +19,18 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.MERGE')
-log.debug('Loading MERGE module.')
+log = logging.getLogger("LSMTool.MERGE")
+log.debug("Loading MERGE module.")
 
 
 def run(step, parset, LSM):
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
-    patches = parset.getStringVector('.'.join(["LSMTool.Steps", step, "Patches"]), [] )
-    name = parset.getString('.'.join(["LSMTool.Steps", step, "Name"]), '' )
-    if name == '':
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
+    patches = parset.getStringVector(
+        ".".join(["LSMTool.Steps", step, "Patches"]), []
+    )
+    name = parset.getString(".".join(["LSMTool.Steps", step, "Name"]), "")
+    if name == "":
         name = None
 
     try:
@@ -39,7 +41,7 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result
@@ -68,7 +70,7 @@ def merge(LSM, patches, name=None):
 
     """
     if len(LSM) == 0:
-        log.error('Sky model is empty.')
+        log.error("Sky model is empty.")
         return
 
     if name is None:
@@ -81,7 +83,7 @@ def merge(LSM, patches, name=None):
         if ind is None:
             raise ValueError("Could not find patch '{0}'.".format(patchName))
         else:
-            LSM.table['Patch'][ind] = name
+            LSM.table["Patch"][ind] = name
     LSM._updateGroups()
     LSM._add_history("MERGE ('{0}' into '{1}')".format(patches, name))
     LSM._info()

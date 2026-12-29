@@ -19,19 +19,18 @@
 
 import logging
 
-
-log = logging.getLogger('LSMTool.PLOT')
-log.debug('Loading PLOT module.')
+log = logging.getLogger("LSMTool.PLOT")
+log.debug("Loading PLOT module.")
 
 
 def run(step, parset, LSM):
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '')
-    labelBy = parset.getString('.'.join(["LSMTool.Steps", step, "LabelBy"]), '')
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
+    labelBy = parset.getString(".".join(["LSMTool.Steps", step, "LabelBy"]), "")
 
-    if outFile == '':
+    if outFile == "":
         outFile = None
-    if labelBy == '':
+    if labelBy == "":
         labelBy = None
 
     try:
@@ -76,33 +75,41 @@ def plot(LSM, fileName=None, labelBy=None):
     """
     try:
         import os
-        if 'DISPLAY' not in os.environ:
+
+        if "DISPLAY" not in os.environ:
             import matplotlib
-            if matplotlib.get_backend() != 'Agg':
+
+            if matplotlib.get_backend() != "Agg":
                 matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         from matplotlib.ticker import FuncFormatter
     except Exception as e:
-        raise ImportError('PyPlot could not be imported. Plotting is not '
-            'available: {0}'.format(e))
+        raise ImportError(
+            "PyPlot could not be imported. Plotting is not "
+            "available: {0}".format(e)
+        )
     try:
         try:
             from astropy.visualization.wcsaxes import WCSAxes
+
             hasWCSaxes = True
         except:
             from wcsaxes import WCSAxes
+
             hasWCSaxes = True
     except:
         hasWCSaxes = False
     import numpy as np
+
     from ..operations_lib import make_wcs
+
     global wcs, ymin, xmin
 
     if len(LSM) == 0:
-        log.error('Sky model is empty.')
+        log.error("Sky model is empty.")
         return
 
-    fig = plt.figure(1,figsize=(7.66,7))
+    fig = plt.figure(1, figsize=(7.66, 7))
     plt.clf()
     x, y, wcs = LSM._get_xy()
     if hasWCSaxes:
@@ -114,26 +121,27 @@ def plot(LSM, fileName=None, labelBy=None):
         nsrc = len(LSM.getPatchNames())
     else:
         nsrc = len(LSM)
-    sm = plt.cm.ScalarMappable(cmap=plt.cm.Set3, norm=plt.Normalize(vmin=0,
-        vmax=nsrc))
+    sm = plt.cm.ScalarMappable(
+        cmap=plt.cm.Set3, norm=plt.Normalize(vmin=0, vmax=nsrc)
+    )
     sm._A = []
 
     # Set symbol sizes by flux, making sure no symbol is smaller than 50 or
     # larger than 1000
     s = []
-    fluxes = LSM.getColValues('I')
+    fluxes = LSM.getColValues("I")
     if len(fluxes[fluxes > 0.0]) == 0:
         minflux = 0.0
     else:
         minflux = np.min(fluxes[fluxes > 0.0])
-    for flux in LSM.getColValues('I'):
+    for flux in LSM.getColValues("I"):
         if flux > 0.0:
-            s.append(min(1000.0, (1.0+2.0*np.log10(flux/minflux))*50.0))
+            s.append(min(1000.0, (1.0 + 2.0 * np.log10(flux / minflux)) * 50.0))
         else:
             s.append(50.0)
 
     # Color sources by patch if grouped
-    c = [0]*len(LSM)
+    c = [0] * len(LSM)
     cp = []
     if LSM.hasPatches:
         for p, patchName in enumerate(LSM.getPatchNames()):
@@ -146,54 +154,63 @@ def plot(LSM, fileName=None, labelBy=None):
 
     # Plot sources
     if hasWCSaxes:
-        RA = LSM.getColValues('Ra')
-        Dec = LSM.getColValues('Dec')
-        ax.set_xlim(np.min(x)-20, np.max(x)+20)
-        ax.set_ylim(np.min(y)-20, np.max(y)+20)
+        RA = LSM.getColValues("Ra")
+        Dec = LSM.getColValues("Dec")
+        ax.set_xlim(np.min(x) - 20, np.max(x) + 20)
+        ax.set_ylim(np.min(y) - 20, np.max(y) + 20)
     plt.scatter(x, y, s=s, c=c)
 
     if LSM.hasPatches:
         RAp, Decp = LSM.getPatchPositions(asArray=True)
-        goodInd = np.where( (RAp != 0.0) & (Decp != 0.0) )
+        goodInd = np.where((RAp != 0.0) & (Decp != 0.0))
         if len(goodInd[0]) < len(RAp):
-            log.info('Some patch positions are unset. Run setPatchPositions() '
-                'before plotting to see patch positions and patch names.')
+            log.info(
+                "Some patch positions are unset. Run setPatchPositions() "
+                "before plotting to see patch positions and patch names."
+            )
         xp, yp = wcs.wcs_world2pix(RAp[goodInd], Decp[goodInd], 0)
-        plt.scatter(xp, yp, s=100, c=cp, marker='*')
+        plt.scatter(xp, yp, s=100, c=cp, marker="*")
 
     # Set axis labels, etc.
     if hasWCSaxes:
-        RAAxis = ax.coords['ra']
-        RAAxis.set_axislabel('RA', minpad=0.75)
-        RAAxis.set_major_formatter('hh:mm:ss')
-        DecAxis = ax.coords['dec']
-        DecAxis.set_axislabel('Dec', minpad=0.75)
-        DecAxis.set_major_formatter('dd:mm:ss')
-        ax.coords.grid(color='black', alpha=0.5, linestyle='solid')
+        RAAxis = ax.coords["ra"]
+        RAAxis.set_axislabel("RA", minpad=0.75)
+        RAAxis.set_major_formatter("hh:mm:ss")
+        DecAxis = ax.coords["dec"]
+        DecAxis.set_axislabel("Dec", minpad=0.75)
+        DecAxis.set_major_formatter("dd:mm:ss")
+        ax.coords.grid(color="black", alpha=0.5, linestyle="solid")
     else:
         plt.xlabel("RA (arb. units)")
         plt.ylabel("Dec (arb. units)")
 
     if labelBy is not None:
-        if labelBy.lower() == 'source':
-            labels = LSM.getColValues('name')
+        if labelBy.lower() == "source":
+            labels = LSM.getColValues("name")
             xls = x
             yls = y
-        elif labelBy.lower() == 'patch':
+        elif labelBy.lower() == "patch":
             if LSM.hasPatches:
                 labels = LSM.getPatchNames()
                 xls = xp
                 yls = yp
             else:
-                labels = LSM.getColValues('name')
+                labels = LSM.getColValues("name")
                 xls = x
                 yls = y
         else:
-            raise ValueError("The lableBy parameter must be one of 'source' or "
-                "'patch'.")
+            raise ValueError(
+                "The lableBy parameter must be one of 'source' or 'patch'."
+            )
         for label, xl, yl in zip(labels, xls, yls):
-            plt.annotate(label, xy = (xl, yl), xytext = (-2, 2), textcoords=
-                'offset points', ha='right', va='bottom')
+            plt.annotate(
+                label,
+                xy=(xl, yl),
+                xytext=(-2, 2),
+                textcoords="offset points",
+                ha="right",
+                va="bottom",
+            )
 
     # Define coodinate formater to show RA and Dec under mouse pointer
     RAformatter = FuncFormatter(RAtickformatter)
@@ -209,18 +226,18 @@ def plot(LSM, fileName=None, labelBy=None):
 def formatCoord(x, y):
     """Custom coordinate format"""
     RA, Dec = wcs.wcs_pix2world(x, y, 0)
-    return 'RA = {0:.2f} Dec = {1:.2f}'.format(RA, Dec)
+    return "RA = {0:.2f} Dec = {1:.2f}".format(RA, Dec)
 
 
 def RAtickformatter(x, pos):
     """Changes x tick labels from pixels to RA in degrees"""
     ratick = wcs.wcs_pix2world(x, ymin, 0)[0]
-    rastr = '{0:.2f}'.format(ratick)
+    rastr = "{0:.2f}".format(ratick)
     return rastr
 
 
 def Dectickformatter(y, pos):
     """Changes y tick labels from pixels to Dec in degrees"""
     dectick = wcs.wcs_pix2world(xmin, y, 0)[1]
-    decstr = '{0:.2f}'.format(dectick)
+    decstr = "{0:.2f}".format(dectick)
     return decstr

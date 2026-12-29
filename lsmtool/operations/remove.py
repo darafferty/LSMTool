@@ -18,20 +18,27 @@
 # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 import logging
-log = logging.getLogger('LSMTool.REMOVE')
-log.debug('Loading REMOVE module.')
+
+log = logging.getLogger("LSMTool.REMOVE")
+log.debug("Loading REMOVE module.")
 
 
 def run(step, parset, LSM):
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
-    filterExpression = parset.getString('.'.join(["LSMTool.Steps", step, "FilterExpression"]), '' )
-    aggregate = parset.getString('.'.join(["LSMTool.Steps", step, "Aggregate"]), '' )
-    applyBeam = parset.getBool('.'.join(["LSMTool.Steps", step, "ApplyBeam"]), False )
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
+    filterExpression = parset.getString(
+        ".".join(["LSMTool.Steps", step, "FilterExpression"]), ""
+    )
+    aggregate = parset.getString(
+        ".".join(["LSMTool.Steps", step, "Aggregate"]), ""
+    )
+    applyBeam = parset.getBool(
+        ".".join(["LSMTool.Steps", step, "ApplyBeam"]), False
+    )
 
-    if filterExpression == '':
+    if filterExpression == "":
         filterExpression = None
-    if aggregate == '':
+    if aggregate == "":
         aggregate = None
 
     try:
@@ -42,14 +49,20 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result
 
 
-def remove(LSM, filterExpression, aggregate=None, applyBeam=None,
-    useRegEx=False, force=True):
+def remove(
+    LSM,
+    filterExpression,
+    aggregate=None,
+    applyBeam=None,
+    useRegEx=False,
+    force=True,
+):
     """
     Filters the sky model, removing all sources that meet the given expression.
 
@@ -142,5 +155,12 @@ def remove(LSM, filterExpression, aggregate=None, applyBeam=None,
     """
     from . import _filter
 
-    _filter.filter(LSM, filterExpression, aggregate=aggregate,
-        applyBeam=applyBeam, useRegEx=useRegEx, exclusive=True, force=force)
+    _filter.filter(
+        LSM,
+        filterExpression,
+        aggregate=aggregate,
+        applyBeam=applyBeam,
+        useRegEx=useRegEx,
+        exclusive=True,
+        force=force,
+    )

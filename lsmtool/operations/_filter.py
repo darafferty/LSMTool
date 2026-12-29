@@ -17,11 +17,19 @@
 # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 import logging
-log = logging.getLogger('LSMTool.Filter')
+
+log = logging.getLogger("LSMTool.Filter")
 
 
-def filter(LSM, filterExpression, exclusive=False, aggregate=None,
-    applyBeam=False, useRegEx=False, force=True):
+def filter(
+    LSM,
+    filterExpression,
+    exclusive=False,
+    aggregate=None,
+    applyBeam=False,
+    useRegEx=False,
+    force=True,
+):
     """
     Filters the sky model, keeping all sources that meet the given expression.
 
@@ -125,17 +133,18 @@ def filter(LSM, filterExpression, exclusive=False, aggregate=None,
         >>> filter(LSM, sizes < maj_cut_arcsec, aggregate=True)
 
     """
-    import numpy as np
     import math as m
     import os
+
+    import numpy as np
     from astropy.table import Table
 
     if len(LSM) == 0:
-        log.error('Sky model is empty.')
+        log.error("Sky model is empty.")
         return
 
     if filterExpression is None:
-        raise ValueError('No filter expression specified.')
+        raise ValueError("No filter expression specified.")
 
     if LSM.hasPatches and aggregate is not None:
         nrows = len(LSM.getPatchNames())
@@ -150,39 +159,49 @@ def filter(LSM, filterExpression, exclusive=False, aggregate=None,
                 filterUnits = None
                 filterOper, f = convertOperStr(filterOperStr)
             elif len(filterExpression) == 4:
-                filterProp, filterOperStr, filterVal, filterUnits = filterExpression
+                filterProp, filterOperStr, filterVal, filterUnits = (
+                    filterExpression
+                )
                 filterOper, f = convertOperStr(filterOperStr)
         except Exception:
             raise ValueError("Could not parse filter.")
 
     elif type(filterExpression) is dict:
-        if ('filterProp' in filterExpression.keys() and
-            'filterOper' in filterExpression.keys() and
-            'filterVal' in filterExpression.keys()):
-            filterProp = filterExpression['filterProp']
-            filterOperStr = filterExpression['filterOper']
+        if (
+            "filterProp" in filterExpression.keys()
+            and "filterOper" in filterExpression.keys()
+            and "filterVal" in filterExpression.keys()
+        ):
+            filterProp = filterExpression["filterProp"]
+            filterOperStr = filterExpression["filterOper"]
             filterOper, f = convertOperStr(filterOperStr)
-            filterVal = filterExpression['filterVal']
+            filterVal = filterExpression["filterVal"]
         else:
             raise ValueError("Could not parse filter.")
-        if 'filterUnits' in filterExpression.keys():
-            filterUnits = filterExpression['filterUnits']
+        if "filterUnits" in filterExpression.keys():
+            filterUnits = filterExpression["filterUnits"]
         else:
             filterUnits = None
 
     elif type(filterExpression) is str:
         # Parse the filter expression
-        filterProp, filterOper, filterVal, filterUnits = parseFilter(filterExpression)
+        filterProp, filterOper, filterVal, filterUnits = parseFilter(
+            filterExpression
+        )
 
     elif type(filterExpression) is np.ndarray:
         # Array of indices / bools
-        if np.result_type(filterExpression) == 'bool':
+        if np.result_type(filterExpression) == "bool":
             if len(filterExpression) == nrows:
-                filt = [i for i in range(len(filterExpression)) if
-                    filterExpression[i]]
+                filt = [
+                    i
+                    for i in range(len(filterExpression))
+                    if filterExpression[i]
+                ]
             else:
-                raise ValueError("Boolean filter arrays be of same length as "
-                    "the sky model.")
+                raise ValueError(
+                    "Boolean filter arrays be of same length as the sky model."
+                )
         else:
             filt = filterExpression.tolist()
 
@@ -190,28 +209,37 @@ def filter(LSM, filterExpression, exclusive=False, aggregate=None,
         raise ValueError("Could not parse filter.")
 
     if filt is None and filterProp is None:
-        raise ValueError('Filter expression not understood')
+        raise ValueError("Filter expression not understood")
 
     if filt is None:
         # Get the column values to filter on
-        if LSM._verify_column_name(filterProp, quiet=True) in LSM.table.colnames:
+        if (
+            LSM._verify_column_name(filterProp, quiet=True)
+            in LSM.table.colnames
+        ):
             filterProp = LSM._verify_column_name(filterProp)
-            colVals = LSM.getColValues(filterProp, units=filterUnits,
-                aggregate=aggregate, applyBeam=applyBeam)
+            colVals = LSM.getColValues(
+                filterProp,
+                units=filterUnits,
+                aggregate=aggregate,
+                applyBeam=applyBeam,
+            )
         else:
             # Assume filterProp is a mask filename and try to load mask
             if os.path.exists(filterProp):
                 mask = filterProp
-                RARad = LSM.getColValues('Ra', units='radian')
-                DecRad = LSM.getColValues('Dec', units='radian')
+                RARad = LSM.getColValues("Ra", units="radian")
+                DecRad = LSM.getColValues("Dec", units="radian")
                 colVals = getMaskValues(mask, RARad, DecRad)
             else:
-                raise ValueError('Could not parse filter.')
+                raise ValueError("Could not parse filter.")
 
         # Do the filtering
         if colVals is None:
             raise ValueError("Could not parse filter.")
-        filt = getFilterIndices(colVals, filterOper, filterVal, useRegEx=useRegEx)
+        filt = getFilterIndices(
+            colVals, filterOper, filterVal, useRegEx=useRegEx
+        )
 
     if exclusive:
         filt = [i for i in range(nrows) if i not in filt]
@@ -220,39 +248,47 @@ def filter(LSM, filterExpression, exclusive=False, aggregate=None,
             LSM.table.remove_rows(range(len(LSM.table)))
             LSM.hasPatches = False
             if exclusive:
-                log.info('Removed all sources.')
+                log.info("Removed all sources.")
                 return
             else:
-                log.info('Kept zero sources.')
+                log.info("Kept zero sources.")
                 return
         else:
-            raise RuntimeError('Filter would result in an empty sky model. '
-                'Use force=True to override.')
+            raise RuntimeError(
+                "Filter would result in an empty sky model. "
+                "Use force=True to override."
+            )
     if len(filt) == len(LSM):
         if exclusive:
-            log.info('Removed zero sources.')
+            log.info("Removed zero sources.")
         else:
-            log.info('Kept all sources.')
+            log.info("Kept all sources.")
         return
 
     if LSM.hasPatches and aggregate is not None:
         sourcesToKeep = LSM.getPatchNames()[filt]
-        allsources = LSM.getColValues('Patch')
-        indicesToKeep = [i for i in range(len(LSM)) if allsources[i] in sourcesToKeep]
+        allsources = LSM.getColValues("Patch")
+        indicesToKeep = [
+            i for i in range(len(LSM)) if allsources[i] in sourcesToKeep
+        ]
         nPatchesOrig = len(LSM.table.groups)
         LSM.table = LSM.table[indicesToKeep]
         LSM._updateGroups()
         nPatchesNew = len(LSM.table.groups)
         if nPatchesOrig - nPatchesNew == 1:
-            plustr = ''
+            plustr = ""
         else:
-            plustr = 'es'
+            plustr = "es"
         if exclusive:
-            log.info('Removed {0} patch{1}.'.format(nPatchesOrig-nPatchesNew, plustr))
+            log.info(
+                "Removed {0} patch{1}.".format(
+                    nPatchesOrig - nPatchesNew, plustr
+                )
+            )
         else:
             if nPatchesNew > 1:
-                plustr = 'es'
-            log.info('Kept {0} patch{1}.'.format(nPatchesNew, plustr))
+                plustr = "es"
+            log.info("Kept {0} patch{1}.".format(nPatchesNew, plustr))
     else:
         nRowsOrig = len(LSM)
         LSM.table = LSM.table[filt]
@@ -261,23 +297,27 @@ def filter(LSM, filterExpression, exclusive=False, aggregate=None,
             LSM._updateGroups()
         if exclusive:
             if nRowsOrig - nRowsNew == 1:
-                plustr = ''
+                plustr = ""
             else:
-                plustr = 's'
-            log.info('Removed {0} source{1}.'.format(nRowsOrig-nRowsNew, plustr))
+                plustr = "s"
+            log.info(
+                "Removed {0} source{1}.".format(nRowsOrig - nRowsNew, plustr)
+            )
         else:
             if nRowsNew == 1:
-                plustr = ''
+                plustr = ""
             else:
-                plustr = 's'
-            log.info('Kept {0} source{1}.'.format(nRowsNew, plustr))
+                plustr = "s"
+            log.info("Kept {0} source{1}.".format(nRowsNew, plustr))
 
     if type(filterExpression) is np.ndarray:
-        history = 'with array of indices/bools'
+        history = "with array of indices/bools"
     else:
         _, filterOperStr = convertOperStr(filterOper)
-        history = '{0} {1} {2} {3}'.format(filterProp, filterOperStr, filterVal, filterUnits)
-    LSM._add_history('FILTER ({0})'.format(history))
+        history = "{0} {1} {2} {3}".format(
+            filterProp, filterOperStr, filterVal, filterUnits
+        )
+    LSM._add_history("FILTER ({0})".format(history))
     LSM._info()
 
 
@@ -287,11 +327,9 @@ def parseFilter(filterExpression):
     units), all as strings.
     """
     try:
-        from ..tableio import ALLOWED_COLUMN_NAMES
-        from ..tableio import ALLOWED_COLUMN_DEFAULTS
+        from ..tableio import ALLOWED_COLUMN_DEFAULTS, ALLOWED_COLUMN_NAMES
     except:
-        from .tableio import ALLOWED_COLUMN_NAMES
-        from .tableio import ALLOWED_COLUMN_DEFAULTS
+        from .tableio import ALLOWED_COLUMN_DEFAULTS, ALLOWED_COLUMN_NAMES
     from itertools import groupby
 
     # Get operator function
@@ -301,30 +339,40 @@ def parseFilter(filterExpression):
 
     filterParts = filterExpression.split(filterOperStr)
     if len(filterParts) != 2:
-        raise ValueError("Filter expression must be of the form '<property> "
-            "<operator> <value> <unit>'\nE.g., 'Flux >= 10 Jy'")
+        raise ValueError(
+            "Filter expression must be of the form '<property> "
+            "<operator> <value> <unit>'\nE.g., 'Flux >= 10 Jy'"
+        )
 
     # Get the column to filter on
     filterProp = filterParts[0].strip().lower()
     if filterProp not in ALLOWED_COLUMN_NAMES:
-        log.info('"{0}" is not a valid column. Trying it as a mask '
-                 'filename instead...'.format(filterProp))
-        filterProp = filterParts[0].strip() # don't use lower-case version if filename
+        log.info(
+            '"{0}" is not a valid column. Trying it as a mask '
+            "filename instead...".format(filterProp)
+        )
+        filterProp = filterParts[
+            0
+        ].strip()  # don't use lower-case version if filename
         filterVal = filterParts[1].strip()
         return (filterProp, filterOper, input2bool(filterVal), None)
 
     # Get the filter value(s)
     filterValAndUnits = filterParts[1].strip()
-    if ALLOWED_COLUMN_DEFAULTS[filterProp] == 'N/A':
+    if ALLOWED_COLUMN_DEFAULTS[filterProp] == "N/A":
         # Column values are strings. Allow only '==' and '!=' operators
-        if filterOperStr not in ['=', '==', '!=']:
-            raise ValueError("Filter operator '{0}' not allow with string columns. "
-                "Supported operators are '!=' or '=' (or '==')".format(filterOperStr))
+        if filterOperStr not in ["=", "==", "!="]:
+            raise ValueError(
+                "Filter operator '{0}' not allow with string columns. "
+                "Supported operators are '!=' or '=' (or '==')".format(
+                    filterOperStr
+                )
+            )
 
         # Check for a list of values
-        if '[' in filterValAndUnits and ']' in filterValAndUnits:
-            filterVal = filterValAndUnits.split(']')[0].strip('[')
-            filterValParts = filterVal.split(',')
+        if "[" in filterValAndUnits and "]" in filterValAndUnits:
+            filterVal = filterValAndUnits.split("]")[0].strip("[")
+            filterValParts = filterVal.split(",")
             filterVal = []
             for val in filterValParts:
                 val = val.strip()
@@ -332,34 +380,38 @@ def parseFilter(filterExpression):
                 val = val.strip("'")
                 filterVal.append(val)
         else:
-            filterVal = filterValAndUnits.split(' ')[0].strip()
+            filterVal = filterValAndUnits.split(" ")[0].strip()
             filterVal = filterVal.strip('"')
             filterVal = filterVal.strip("'")
     else:
         # The column to filter is type float
         try:
-            parts = [''.join(g).strip() for _, g in groupby(filterValAndUnits,
-                str.isalpha)]
+            parts = [
+                "".join(g).strip()
+                for _, g in groupby(filterValAndUnits, str.isalpha)
+            ]
             if len(parts) > 1:
                 if type(parts[1]) is str:
-                    if parts[1].lower() == 'e':
+                    if parts[1].lower() == "e":
                         # Check if number uses exponential notation (e.g., 1e8)
                         parts = [parts[0] + parts[1] + parts[2]] + parts[3:]
             filterVal = float(parts[0])
         except ValueError:
-            raise ValueError('Filter value not understood.')
+            raise ValueError("Filter value not understood.")
 
     # Try and get the units (only if filterVal is not a string)
     if type(filterVal) is str:
         filterUnits = None
     else:
         try:
-            filterUnits = filterValAndUnits.split(']')
+            filterUnits = filterValAndUnits.split("]")
             if len(filterUnits) == 1:
-                parts = [''.join(g).strip() for _, g in groupby(filterUnits[0],
-                    str.isalpha)]
+                parts = [
+                    "".join(g).strip()
+                    for _, g in groupby(filterUnits[0], str.isalpha)
+                ]
                 if type(parts[1]) is str:
-                    if parts[1].lower() == 'e':
+                    if parts[1].lower() == "e":
                         # Check if number uses exponential notation (e.g., 1e8)
                         parts = [parts[0] + parts[1] + parts[2]] + parts[3:]
                 filterUnits = parts[1]
@@ -367,7 +419,7 @@ def parseFilter(filterExpression):
                 filterUnits = filterUnits[1].strip()
         except IndexError:
             filterUnits = None
-        if filterUnits == '':
+        if filterUnits == "":
             filterUnits = None
 
     return (filterProp, filterOper, filterVal, filterUnits)
@@ -377,16 +429,18 @@ def input2bool(invar):
     if isinstance(invar, bool):
         return invar
     elif isinstance(invar, str):
-        if invar.upper() == 'TRUE' or invar == '1':
+        if invar.upper() == "TRUE" or invar == "1":
             return True
-        elif invar.upper() == 'FALSE' or invar == '0':
+        elif invar.upper() == "FALSE" or invar == "0":
             return False
         else:
-            raise ValueError('Cannot convert string "'+invar+'" to boolean!')
+            raise ValueError(
+                'Cannot convert string "' + invar + '" to boolean!'
+            )
     elif isinstance(invar, int) or isinstance(invar, float):
         return bool(invar)
     else:
-        raise TypeError('Unsupported data type:'+str(type(invar)))
+        raise TypeError("Unsupported data type:" + str(type(invar)))
 
 
 def convertOperStr(operStr):
@@ -396,8 +450,15 @@ def convertOperStr(operStr):
     import operator as op
 
     filterOperStr = None
-    ops = {'!=':op.ne, '<=':op.le, '>=':op.ge, '>':op.gt, '<':op.lt,
-        '==':op.eq, '=':op.eq}
+    ops = {
+        "!=": op.ne,
+        "<=": op.le,
+        ">=": op.ge,
+        ">": op.gt,
+        "<": op.lt,
+        "==": op.eq,
+        "=": op.eq,
+    }
 
     if type(operStr) is str:
         for op in ops:
@@ -421,8 +482,8 @@ def getFilterIndices(colVals, filterOper, filterVal, useRegEx=False):
     """
     Returns the indices that correspond to the input filter expression.
     """
-    import operator as op
     import fnmatch
+    import operator as op
     import re
 
     if type(filterVal) is not list:
@@ -433,17 +494,37 @@ def getFilterIndices(colVals, filterOper, filterVal, useRegEx=False):
             # String -> use regular expression or Unix filename matching search
             if filterOper is op.eq:
                 if useRegEx:
-                    filt = [i for i, item in enumerate(colVals) if re.search(val, item) is not None]
+                    filt = [
+                        i
+                        for i, item in enumerate(colVals)
+                        if re.search(val, item) is not None
+                    ]
                 else:
-                    filt = [i for i, item in enumerate(colVals) if fnmatch.fnmatch(item, val)]
+                    filt = [
+                        i
+                        for i, item in enumerate(colVals)
+                        if fnmatch.fnmatch(item, val)
+                    ]
             elif filterOper is op.ne:
                 if useRegEx:
-                    filt = [i for i, item in enumerate(colVals) if re.search(val, item) is None]
+                    filt = [
+                        i
+                        for i, item in enumerate(colVals)
+                        if re.search(val, item) is None
+                    ]
                 else:
-                    filt = [i for i, item in enumerate(colVals) if not fnmatch.fnmatch(item, val)]
+                    filt = [
+                        i
+                        for i, item in enumerate(colVals)
+                        if not fnmatch.fnmatch(item, val)
+                    ]
             else:
-                raise ValueError("Filter operator '{0}' not allow with string columns. "
-                    "Supported operators are '!=' or '=' (or '==')".format(filterOper))
+                raise ValueError(
+                    "Filter operator '{0}' not allow with string columns. "
+                    "Supported operators are '!=' or '=' (or '==')".format(
+                        filterOper
+                    )
+                )
         else:
             filtBool = filterOper(colVals, val)
             filt = [f for f in range(len(colVals)) if filtBool[f]]
@@ -457,8 +538,9 @@ def getMaskValues(mask, RARad, DecRad):
     Returns an array of mask values for each (RA, Dec) pair in radians.
     """
     import math
-    import pyrap.images as pim
+
     import numpy as np
+    import pyrap.images as pim
 
     maskdata = pim.image(mask)
     maskval = maskdata.getdata()[0][0]
@@ -468,7 +550,7 @@ def getMaskValues(mask, RARad, DecRad):
         (a, b, _, _) = maskdata.toworld([0, 0, 0, 0])
         (_, _, pixY, pixX) = maskdata.topixel([a, b, decRad, raRad])
         try:
-            if maskval[int(pixY), int(pixX)] and pixX >= 0 and pixY >=0:
+            if maskval[int(pixY), int(pixX)] and pixX >= 0 and pixY >= 0:
                 vals.append(True)
             else:
                 vals.append(False)

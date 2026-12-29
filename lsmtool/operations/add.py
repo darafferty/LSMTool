@@ -19,20 +19,21 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.ADD')
-log.debug('Loading ADD module.')
+log = logging.getLogger("LSMTool.ADD")
+log.debug("Loading ADD module.")
 
 
 def run(step, parset, LSM):
 
     from ..tableio import ALLOWED_COLUMN_NAMES
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
     colNamesVals = {}
     for colName in ALLOWED_COLUMN_NAMES:
-        val = parset.getString('.'.join(["LSMTool.Steps",
-            step, ALLOWED_COLUMN_NAMES[colName]]), '' )
-        if val != '':
+        val = parset.getString(
+            ".".join(["LSMTool.Steps", step, ALLOWED_COLUMN_NAMES[colName]]), ""
+        )
+        if val != "":
             try:
                 val = float(val)
             except ValueError:
@@ -46,7 +47,7 @@ def run(step, parset, LSM):
         log.error(e)
         result = 1
 
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result
@@ -72,11 +73,11 @@ def add(LSM, colNamesVals):
         >>> add(LSM, source)
 
     """
-    sourceNames = LSM.getColValues('Name').tolist()
-    if colNamesVals['Name'] in sourceNames:
-        raise ValueError('A source with the same name already exists.')
+    sourceNames = LSM.getColValues("Name").tolist()
+    if colNamesVals["Name"] in sourceNames:
+        raise ValueError("A source with the same name already exists.")
 
     LSM.setRowValues(colNamesVals)
     LSM._updateGroups()
-    LSM._add_history("ADD (source '{0}')".format(colNamesVals['Name']))
+    LSM._add_history("ADD (source '{0}')".format(colNamesVals["Name"]))
     LSM._info()

@@ -17,9 +17,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
-import numpy as np
 import logging
-log = logging.getLogger('LSMTool.Group')
+
+import numpy as np
+
+log = logging.getLogger("LSMTool.Group")
 
 
 class Grouper(object):
@@ -42,8 +44,16 @@ class Grouper(object):
     grouping_distance : float
         Grouping distance in pixels
     """
-    def __init__(self, coords, fluxes, kernel_size, n_iterations, look_distance,
-                 grouping_distance):
+
+    def __init__(
+        self,
+        coords,
+        fluxes,
+        kernel_size,
+        n_iterations,
+        look_distance,
+        grouping_distance,
+    ):
         self.coords = np.array(coords)
         self.fluxes = fluxes
         self.kernel_size = kernel_size
@@ -57,10 +67,10 @@ class Grouper(object):
         """
         Simple distance from coord to all coords
         """
-        squared = (coord - coords)**2
+        squared = (coord - coords) ** 2
         # Pixel coordinates have two components. Adding these directly avoids
         # the general row reduction in this frequently called operation.
-        if squared.shape[1] == 2 and squared.dtype.kind == 'f':
+        if squared.shape[1] == 2 and squared.dtype.kind == "f":
             return np.sqrt(squared[:, 0] + squared[:, 1])
         return np.sqrt(np.sum(squared, axis=1))
 
@@ -75,7 +85,9 @@ class Grouper(object):
         """
         Defines a Gaussian kernel
         """
-        return (1/(self.kernel_size*np.sqrt(2*np.pi))) * np.exp(-0.5*((distance / self.kernel_size))**2)
+        return (1 / (self.kernel_size * np.sqrt(2 * np.pi))) * np.exp(
+            -0.5 * (distance / self.kernel_size) ** 2
+        )
 
     def run(self):
         """
@@ -86,13 +98,17 @@ class Grouper(object):
 
             for i, x in enumerate(self.coords):
                 # Step 1. For each datapoint x in X, find the neighbouring points N(x) of x.
-                idx_neighbours = self.neighbourhood_points(x, self.coords, max_distance=self.look_distance)
+                idx_neighbours = self.neighbourhood_points(
+                    x, self.coords, max_distance=self.look_distance
+                )
 
                 # Step 2. For each datapoint x in X, calculate the mean shift m(x).
                 distances = self.euclid_distance(self.coords[idx_neighbours], x)
                 weights = self.gaussian_kernel(distances)
                 weights *= self.fluxes[idx_neighbours]
-                numerator = np.sum(weights[:, np.newaxis] * self.coords[idx_neighbours], axis=0)
+                numerator = np.sum(
+                    weights[:, np.newaxis] * self.coords[idx_neighbours], axis=0
+                )
                 denominator = np.sum(weights)
                 new_x = numerator / denominator
 
@@ -102,7 +118,13 @@ class Grouper(object):
             self.past_coords.append(np.copy(self.coords))
 
             # if things change little, break
-            if it > 1 and np.max(self.euclid_distance(self.coords, self.past_coords[-2])) < self.grouping_distance/2.0:
+            if (
+                it > 1
+                and np.max(
+                    self.euclid_distance(self.coords, self.past_coords[-2])
+                )
+                < self.grouping_distance / 2.0
+            ):
                 break
 
     def grouping(self):
@@ -112,8 +134,16 @@ class Grouper(object):
         """
         coords_to_check = np.copy(self.coords)
         while len(coords_to_check) > 0:
-            idx_cluster = self.neighbourhood_points(coords_to_check[0], self.coords, max_distance=self.grouping_distance)
-            idx_cluster_to_remove = self.neighbourhood_points(coords_to_check[0], coords_to_check, max_distance=self.grouping_distance)
+            idx_cluster = self.neighbourhood_points(
+                coords_to_check[0],
+                self.coords,
+                max_distance=self.grouping_distance,
+            )
+            idx_cluster_to_remove = self.neighbourhood_points(
+                coords_to_check[0],
+                coords_to_check,
+                max_distance=self.grouping_distance,
+            )
 
             # remove all coords of this clusters from the global list
             mask = np.ones(coords_to_check.shape[0], dtype=bool)
@@ -123,5 +153,5 @@ class Grouper(object):
             # save this cluster indexes
             self.clusters.append(idx_cluster)
 
-        log.info('Creating %i groups.' % len(self.clusters))
+        log.info("Creating %i groups." % len(self.clusters))
         return self.clusters

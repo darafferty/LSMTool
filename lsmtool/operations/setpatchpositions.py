@@ -17,15 +17,19 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.SETPATCHPOSITIONS')
-log.debug('Loading SETPATCHPOSITIONS module.')
+log = logging.getLogger("LSMTool.SETPATCHPOSITIONS")
+log.debug("Loading SETPATCHPOSITIONS module.")
 
 
 def run(step, parset, LSM):
 
-    method = parset.getString('.'.join(["LSMTool.Steps", step, "Method"]), 'mid' )
-    applyBeam = parset.getBool('.'.join(["LSMTool.Steps", step, "ApplyBeam"]), False )
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
+    method = parset.getString(
+        ".".join(["LSMTool.Steps", step, "Method"]), "mid"
+    )
+    applyBeam = parset.getBool(
+        ".".join(["LSMTool.Steps", step, "ApplyBeam"]), False
+    )
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
 
     try:
         LSM.setPatchPositions(method=method, applyBeam=applyBeam)
@@ -35,7 +39,7 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result

@@ -19,20 +19,26 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.SELECT')
-log.debug('Loading SELECT module.')
+log = logging.getLogger("LSMTool.SELECT")
+log.debug("Loading SELECT module.")
 
 
 def run(step, parset, LSM):
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
-    filterExpression = parset.getString('.'.join(["LSMTool.Steps", step, "FilterExpression"]), '' )
-    aggregate = parset.getString('.'.join(["LSMTool.Steps", step, "Aggregate"]), '' )
-    applyBeam = parset.getBool('.'.join(["LSMTool.Steps", step, "ApplyBeam"]), False )
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
+    filterExpression = parset.getString(
+        ".".join(["LSMTool.Steps", step, "FilterExpression"]), ""
+    )
+    aggregate = parset.getString(
+        ".".join(["LSMTool.Steps", step, "Aggregate"]), ""
+    )
+    applyBeam = parset.getBool(
+        ".".join(["LSMTool.Steps", step, "ApplyBeam"]), False
+    )
 
-    if filterExpression == '':
+    if filterExpression == "":
         filterExpression = None
-    if aggregate == '':
+    if aggregate == "":
         aggregate = None
 
     try:
@@ -43,14 +49,20 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result
 
 
-def select(LSM, filterExpression, aggregate=None, applyBeam=False,
-    useRegEx=False, force=True):
+def select(
+    LSM,
+    filterExpression,
+    aggregate=None,
+    applyBeam=False,
+    useRegEx=False,
+    force=True,
+):
     """
     Filters the sky model, keeping all sources that meet the given expression.
 
@@ -143,5 +155,12 @@ def select(LSM, filterExpression, aggregate=None, applyBeam=False,
     """
     from . import _filter
 
-    _filter.filter(LSM, filterExpression, aggregate=aggregate,
-        applyBeam=applyBeam, useRegEx=useRegEx, exclusive=False, force=force)
+    _filter.filter(
+        LSM,
+        filterExpression,
+        aggregate=aggregate,
+        applyBeam=applyBeam,
+        useRegEx=useRegEx,
+        exclusive=False,
+        force=force,
+    )

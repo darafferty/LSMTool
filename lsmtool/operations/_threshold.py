@@ -22,8 +22,9 @@ import numpy as np
 import scipy.ndimage as nd
 
 
-def getPatchNamesByThreshold(LSM, fwhmArcsec, threshold=0.1, root='threshold',
-    pad_index=False):
+def getPatchNamesByThreshold(
+    LSM, fwhmArcsec, threshold=0.1, root="threshold", pad_index=False
+):
     """
     Projects sky model to image plane, convolves with Gaussian, and finds islands
     of emission
@@ -32,7 +33,7 @@ def getPatchNamesByThreshold(LSM, fwhmArcsec, threshold=0.1, root='threshold',
 
     # Convolve with Gaussian of FWHM = 4 pixels
     fwhm = 4
-    sigma = fwhm/2.35482
+    sigma = fwhm / 2.35482
     truncate = 4.0
     padding = int(np.ceil(truncate * sigma))
 
@@ -49,12 +50,14 @@ def getPatchNamesByThreshold(LSM, fwhmArcsec, threshold=0.1, root='threshold',
     image = nd.gaussian_filter(image, [sigma, sigma], truncate=truncate)
 
     mask = image >= threshold
-    return getPatchNamesFromMask(mask, x_indices, y_indices, root=root, pad_index=pad_index)
+    return getPatchNamesFromMask(
+        mask, x_indices, y_indices, root=root, pad_index=pad_index
+    )
 
 
 def gridCoordinates(LSM, fwhmArcsec, padding):
     """Generate image grid coordinates with 1 pix = FWHM / 4"""
-    x, y, _ = LSM._get_xy(crdelt=fwhmArcsec/4.0/3600.0)
+    x, y, _ = LSM._get_xy(crdelt=fwhmArcsec / 4.0 / 3600.0)
     # Convert to integer coordinates.
     x_indices = np.array(x, dtype=int)
     y_indices = np.array(y, dtype=int)
@@ -89,7 +92,7 @@ def computeImageSize(indices, padding):
     return max(indices) + 1 + padding
 
 
-def getPatchNamesFromMask(mask, x, y, root='mask', pad_index=False):
+def getPatchNamesFromMask(mask, x, y, root="mask", pad_index=False):
     """
     Returns an array of patch names for each (x, y) pair
     """
@@ -113,12 +116,16 @@ def getPatchNamesFromMask(mask, x, y, root='mask', pad_index=False):
     for p in patchNums:
         if p != 0:
             if pad_index:
-                patchNames.append('{0}_patch_'.format(root)+
-                    str(p).zfill(int(np.ceil(np.log10(len(set(patchNums))+1)))))
+                patchNames.append(
+                    "{0}_patch_".format(root)
+                    + str(p).zfill(
+                        int(np.ceil(np.log10(len(set(patchNums)) + 1)))
+                    )
+                )
             else:
-                patchNames.append('{0}_patch_'.format(root)+str(p))
+                patchNames.append("{0}_patch_".format(root) + str(p))
         else:
-            patchNames.append('patch_'+str(n))
+            patchNames.append("patch_" + str(n))
             n += 1
 
     return np.array(patchNames)

@@ -17,10 +17,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
-import numpy as np
-from . import _grouper
 import logging
-log = logging.getLogger('LSMTool.Group')
+
+import numpy as np
+
+from . import _grouper
+
+log = logging.getLogger("LSMTool.Group")
 
 
 class Grouper(object):
@@ -42,8 +45,16 @@ class Grouper(object):
     grouping_distance : float
         Grouping distance in pixels
     """
-    def __init__(self, coords, fluxes, kernel_size, n_iterations, look_distance,
-                 grouping_distance):
+
+    def __init__(
+        self,
+        coords,
+        fluxes,
+        kernel_size,
+        n_iterations,
+        look_distance,
+        grouping_distance,
+    ):
         self.coords = np.array(coords)
         self.fluxes = fluxes
         self.kernel_size = kernel_size
@@ -59,7 +70,6 @@ class Grouper(object):
         self.g.setLookDistance(self.look_distance)
         self.g.setGroupingDistance(self.grouping_distance)
 
-
     def run(self):
         self.g.run()
 
@@ -71,5 +81,5 @@ class Grouper(object):
 
         self.g.group(self.clusters)
 
-        log.info('Creating %i groups.' % len(self.clusters))
+        log.info("Creating %i groups." % len(self.clusters))
         return self.clusters

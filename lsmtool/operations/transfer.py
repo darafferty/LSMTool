@@ -19,14 +19,16 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.TRANSFER')
-log.debug('Loading TRANSFER module.')
+log = logging.getLogger("LSMTool.TRANSFER")
+log.debug("Loading TRANSFER module.")
 
 
 def run(step, parset, LSM):
 
-    patchFile = parset.getString('.'.join(["LSMTool.Steps", step, "PatchFile"]), '' )
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
+    patchFile = parset.getString(
+        ".".join(["LSMTool.Steps", step, "PatchFile"]), ""
+    )
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
 
     try:
         transfer(LSM, patchFile)
@@ -36,13 +38,13 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result
 
 
-def transfer(LSM, patchSkyModel, matchBy='name', radius=0.1):
+def transfer(LSM, patchSkyModel, matchBy="name", radius=0.1):
     """
     Transfer patches from the input sky model.
 
@@ -84,11 +86,11 @@ def transfer(LSM, patchSkyModel, matchBy='name', radius=0.1):
         >>> setPatchPositions(LSM, method='mid')
 
     """
-    from ..skymodel import SkyModel
     from ..operations_lib import matchSky
+    from ..skymodel import SkyModel
 
     if len(LSM) == 0:
-        log.error('Sky model is empty.')
+        log.error("Sky model is empty.")
         return
 
     if type(patchSkyModel) is str:
@@ -98,16 +100,16 @@ def transfer(LSM, patchSkyModel, matchBy='name', radius=0.1):
 
     # Group LSM by source. This ensures that any sources not in the master
     # sky model are given a patch of their own
-    log.debug('Grouping master sky model by one patch per source...')
-    LSM.group('every')
-    patchNames = LSM.getColValues('Patch')
-    masterPatchNames = masterLSM.getColValues('Patch')
+    log.debug("Grouping master sky model by one patch per source...")
+    LSM.group("every")
+    patchNames = LSM.getColValues("Patch")
+    masterPatchNames = masterLSM.getColValues("Patch")
     table = LSM.table.copy()
 
-    if matchBy.lower() == 'name':
-        log.debug('Transferring patches by matching names...')
-        names = LSM.getColValues('Name')
-        masterNames = masterLSM.getColValues('Name')
+    if matchBy.lower() == "name":
+        log.debug("Transferring patches by matching names...")
+        names = LSM.getColValues("Name")
+        masterNames = masterLSM.getColValues("Name")
 
         lrIntr = lambda l, r: list(set(l).intersection(r))
         commonNames = lrIntr(names.tolist(), masterNames.tolist())
@@ -116,19 +118,20 @@ def transfer(LSM, patchSkyModel, matchBy='name', radius=0.1):
         for name in commonNames:
             indx = LSM.getRowIndex(name)
             masterIndx = masterLSM.getRowIndex(name)
-            table['Patch'][indx] = masterLSM.table['Patch'][masterIndx]
+            table["Patch"][indx] = masterLSM.table["Patch"][masterIndx]
 
-    elif matchBy.lower() == 'position':
-        log.debug('Transferring patches by matching positions...')
+    elif matchBy.lower() == "position":
+        log.debug("Transferring patches by matching positions...")
         matches1, matches2 = matchSky(LSM, masterLSM, radius=radius)
         nMissing = len(LSM) - len(matches1)
 
         # Set patch names to be the same for the matches
-        table['Patch'][matches1] = masterLSM.table['Patch'][matches2]
+        table["Patch"][matches1] = masterLSM.table["Patch"][matches2]
 
-    log.debug('Number of sources not present in patchSkyModel: {0}'.format(
-        nMissing))
+    log.debug(
+        "Number of sources not present in patchSkyModel: {0}".format(nMissing)
+    )
     LSM.table = table
     LSM._updateGroups()
-    LSM._add_history('TRANSFER')
+    LSM._add_history("TRANSFER")
     LSM._info()

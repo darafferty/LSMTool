@@ -19,18 +19,26 @@
 
 import logging
 
-log = logging.getLogger('LSMTool.CONCATENATE')
-log.debug('Loading CONCATENATE module.')
+log = logging.getLogger("LSMTool.CONCATENATE")
+log.debug("Loading CONCATENATE module.")
 
 
 def run(step, parset, LSM):
 
-    outFile = parset.getString('.'.join(["LSMTool.Steps", step, "OutFile"]), '' )
-    skyModel2 = parset.getString('.'.join(["LSMTool.Steps", step, "Skymodel2"]), '' )
-    matchBy = parset.getString('.'.join(["LSMTool.Steps", step, "MatchBy"]), 'name' )
-    radius = parset.getString('.'.join(["LSMTool.Steps", step, "Radius"]), '0.1' )
-    keep = parset.getString('.'.join(["LSMTool.Steps", step, "Keep"]), 'all' )
-    inheritPatches = parset.getBool('.'.join(["LSMTool.Steps", step, "InheritPatches"]), False )
+    outFile = parset.getString(".".join(["LSMTool.Steps", step, "OutFile"]), "")
+    skyModel2 = parset.getString(
+        ".".join(["LSMTool.Steps", step, "Skymodel2"]), ""
+    )
+    matchBy = parset.getString(
+        ".".join(["LSMTool.Steps", step, "MatchBy"]), "name"
+    )
+    radius = parset.getString(
+        ".".join(["LSMTool.Steps", step, "Radius"]), "0.1"
+    )
+    keep = parset.getString(".".join(["LSMTool.Steps", step, "Keep"]), "all")
+    inheritPatches = parset.getBool(
+        ".".join(["LSMTool.Steps", step, "InheritPatches"]), False
+    )
 
     try:
         concatenate(LSM, skyModel2, matchBy, radius, keep, inheritPatches)
@@ -40,14 +48,15 @@ def run(step, parset, LSM):
         result = 1
 
     # Write to outFile
-    if outFile != '' and result == 0:
+    if outFile != "" and result == 0:
         LSM.write(outFile, clobber=True)
 
     return result
 
 
-def concatenate(LSM1, LSM2, matchBy='name', radius=0.1, keep='all',
-    inheritPatches=False):
+def concatenate(
+    LSM1, LSM2, matchBy="name", radius=0.1, keep="all", inheritPatches=False
+):
     """
     Concatenate two sky models
 
@@ -102,60 +111,71 @@ def concatenate(LSM1, LSM2, matchBy='name', radius=0.1, keep='all',
             keep='from2')
 
     """
-    from astropy.table import vstack, Column
+    import numpy as np
+    from astropy.table import Column, vstack
+
     from ..operations_lib import matchSky
     from ..skymodel import SkyModel
-    import numpy as np
 
     if type(LSM2) is str:
         LSM2 = SkyModel(LSM2)
 
     if len(LSM1) == 0:
-        log.info('Parent sky model is empty. Concatenated sky model is '
-            'copy of secondary sky model.')
+        log.info(
+            "Parent sky model is empty. Concatenated sky model is "
+            "copy of secondary sky model."
+        )
         LSM1.table = LSM2.table
         LSM1._updateGroups()
         LSM1._info()
         return
     if len(LSM2) == 0:
-        log.info('Secondary sky model is empty. Parent sky model left '
-            'unaltered.')
+        log.info(
+            "Secondary sky model is empty. Parent sky model left unaltered."
+        )
         return
 
-    if (LSM1.hasPatches and not LSM2.hasPatches):
-         LSM2.group('every')
-    if (LSM2.hasPatches and not LSM1.hasPatches):
-         LSM2.ungroup()
+    if LSM1.hasPatches and not LSM2.hasPatches:
+        LSM2.group("every")
+    if LSM2.hasPatches and not LSM1.hasPatches:
+        LSM2.ungroup()
 
     # Make sure spectral index entries are of same length
-    if 'SpectralIndex' in LSM1.getColNames() and 'SpectralIndex' in LSM2.getColNames():
-        len1 = len(LSM1.getColValues('SpectralIndex')[0])
-        len2 = len(LSM2.getColValues('SpectralIndex')[0])
+    if (
+        "SpectralIndex" in LSM1.getColNames()
+        and "SpectralIndex" in LSM2.getColNames()
+    ):
+        len1 = len(LSM1.getColValues("SpectralIndex")[0])
+        len2 = len(LSM2.getColValues("SpectralIndex")[0])
 
         if len1 < len2:
-            oldspec = LSM1.getColValues('SpectralIndex')
+            oldspec = LSM1.getColValues("SpectralIndex")
             newspec = []
             for specind in oldspec:
                 speclist = specind.tolist()
                 while len(speclist) < len2:
                     speclist.append(0.0)
                 newspec.append(speclist)
-            specCol = Column(name='SpectralIndex', data=np.array(newspec, dtype=float))
-            specIndx = LSM1.table.keys().index('SpectralIndex')
-            LSM1.table.remove_column('SpectralIndex')
+            specCol = Column(
+                name="SpectralIndex", data=np.array(newspec, dtype=float)
+            )
+            specIndx = LSM1.table.keys().index("SpectralIndex")
+            LSM1.table.remove_column("SpectralIndex")
             LSM1.table.add_column(specCol, index=specIndx)
 
         elif len1 > len2:
-            oldspec = LSM2.getColValues('SpectralIndex')
+            oldspec = LSM2.getColValues("SpectralIndex")
             newspec = []
             for specind in oldspec:
                 speclist = specind.tolist()
                 while len(speclist) < len1:
                     speclist.append(0.0)
                 newspec.append(speclist)
-            specCol = Column(name='SpectralIndex', data=np.array(newspec, dtype=float))
-            specIndx = LSM2.table.keys().index('SpectralIndex')
-            LSM2.table.remove_column('SpectralIndex')
+            specCol = Column(
+                name="SpectralIndex", data=np.array(newspec, dtype=float)
+            )
+            specIndx = LSM2.table.keys().index("SpectralIndex")
+            LSM2.table.remove_column("SpectralIndex")
             LSM2.table.add_column(specCol, index=specIndx)
 
     # Fill masked values and merge defaults and RA, Dec formaters
@@ -165,13 +185,13 @@ def concatenate(LSM1, LSM2, matchBy='name', radius=0.1, keep='all',
         if LSM1._verify_column_name(entry, quiet=True) is not None:
             if entry in table2.meta.keys():
                 table1.meta[entry] = table2.meta[entry]
-    table1['Ra'].format = table2['Ra'].format
-    table1['Dec'].format = table2['Dec'].format
+    table1["Ra"].format = table2["Ra"].format
+    table1["Dec"].format = table2["Dec"].format
 
     # Now concatenate the tables
-    if matchBy.lower() == 'name':
-        LSM1.table = vstack([table1, table2], metadata_conflicts='silent')
-    elif matchBy.lower() == 'position':
+    if matchBy.lower() == "name":
+        LSM1.table = vstack([table1, table2], metadata_conflicts="silent")
+    elif matchBy.lower() == "position":
         matches1, matches2 = matchSky(LSM1, LSM2, radius=radius)
         matchCol1 = np.array(range(len(LSM1)))
         matchCol2 = np.array(range(len(LSM2))) + len(LSM1)
@@ -180,54 +200,55 @@ def concatenate(LSM1, LSM2, matchBy='name', radius=0.1, keep='all',
         matchCol2[matches2] = matchCol1[matches1]
 
         # Now add columns and stack
-        col1 = Column(name='match', data=matchCol1)
-        col2 = Column(name='match', data=matchCol2)
+        col1 = Column(name="match", data=matchCol1)
+        col2 = Column(name="match", data=matchCol2)
         table1.add_column(col1)
         table2.add_column(col2)
-        LSM1.table = vstack([table1, table2], metadata_conflicts='silent')
+        LSM1.table = vstack([table1, table2], metadata_conflicts="silent")
 
-    if keep == 'from1' or keep == 'from2':
+    if keep == "from1" or keep == "from2":
         # Remove any duplicates
-        if matchBy.lower() == 'name':
-            colName = 'Name'
-        elif matchBy.lower() == 'position':
-            colName = 'match'
+        if matchBy.lower() == "name":
+            colName = "Name"
+        elif matchBy.lower() == "position":
+            colName = "match"
         else:
-            raise ValueError('Invalid matchBy parameter.')
+            raise ValueError("Invalid matchBy parameter.")
         vals = LSM1.table[colName]
         for val in vals:
             valsCur = LSM1.table[colName]
             toRemove = []
             indx = np.where(valsCur == val)[0]
             if len(indx) > 1:
-                if keep == 'from1':
+                if keep == "from1":
                     toRemove.append(indx[1:])
                 else:
                     toRemove.append(indx[0])
                     if inheritPatches and LSM1.hasPatches:
-                        LSM1.table['Patch'][indx[1:]] = LSM1.table['Patch'][indx[0]]
+                        LSM1.table["Patch"][indx[1:]] = LSM1.table["Patch"][
+                            indx[0]
+                        ]
                 LSM1.table.remove_rows(toRemove)
 
     # Rename any duplicates
     check_duplicates = True
     while check_duplicates:
-        names = LSM1.getColValues('Name')
+        names = LSM1.getColValues("Name")
         check_duplicates = False
         for name in set(names):
             indx = np.where(names == name)[0]
             if len(indx) > 1:
                 check_duplicates = True
-                LSM1.table['Name'][indx[0]] = name + '_1'
-                LSM1.table['Name'][indx[1]] = name + '_2'
+                LSM1.table["Name"][indx[0]] = name + "_1"
+                LSM1.table["Name"][indx[1]] = name + "_2"
 
-    if matchBy.lower() == 'position':
-        LSM1.table.remove_column('match')
+    if matchBy.lower() == "position":
+        LSM1.table.remove_column("match")
 
     LSM1._updateGroups()
     history = "matchBy = '{0}', ".format(matchBy)
-    if matchBy.lower() == 'position':
+    if matchBy.lower() == "position":
         history += "radius = {0}".format(radius)
     history += " keep = '{0}'".format(keep)
     LSM1._add_history("CONCATENATE ({0})".format(history))
     LSM1._info()
-
