@@ -56,7 +56,7 @@ def patch_download_skymodel_from_survey(mocker):
 
     def _patch(source_skymodel_path):
         mocker.patch(
-            "lsmtool.download_skymodel.download_skymodel_from_survey",
+            "lsmtool.skymodel.download.download_skymodel_from_survey",
             side_effect=lambda _, __, out_skymodel_path: shutil.copyfile(
                 source_skymodel_path,
                 out_skymodel_path,
@@ -125,7 +125,7 @@ def test_download_skymodel(
     # Test that attempting to download again without overwrite logs two
     # warnings: first for existing sky model, second for skipping download
     mock_warning = mocker.patch(
-        "lsmtool.download_skymodel.logging.Logger.warning"
+        "lsmtool.skymodel.download.logging.Logger.warning"
     )
     download_skymodel(
         cone_params,
@@ -183,7 +183,7 @@ def test_sky_model_already_exists_existing_skymodel(tmp_path, mocker):
     skymodel_path.touch()
 
     mock_warning = mocker.patch(
-        "lsmtool.download_skymodel.logging.Logger.warning"
+        "lsmtool.skymodel.download.logging.Logger.warning"
     )
     result = _sky_model_already_exists(str(skymodel_path))
     mock_warning.assert_called_once()
@@ -195,7 +195,7 @@ def test_sky_model_already_exists_no_existing_skymodel(tmp_path, mocker):
 
     skymodel_path = tmp_path / "non_existent_sky.model"
     mock_warning = mocker.patch(
-        "lsmtool.download_skymodel.logging.Logger.warning"
+        "lsmtool.skymodel.download.logging.Logger.warning"
     )
     result = _sky_model_already_exists(str(skymodel_path))
     mock_warning.assert_not_called()
@@ -263,7 +263,7 @@ def test_check_lotss_coverage_within_coverage(tmp_path, mocker):
         [True],
         [True],
     ]
-    mocker.patch("lsmtool.download_skymodel._get_lotss_moc", return_value=moc)
+    mocker.patch("lsmtool.skymodel.download._get_lotss_moc", return_value=moc)
     check_lotss_coverage(cone_params, tmp_path)
 
 
@@ -281,7 +281,7 @@ def test_check_lotss_coverage_outside_coverage(tmp_path, mocker):
         [False],
         [False],
     ]
-    mocker.patch("lsmtool.download_skymodel._get_lotss_moc", return_value=moc)
+    mocker.patch("lsmtool.skymodel.download._get_lotss_moc", return_value=moc)
     with pytest.raises(ValueError):
         check_lotss_coverage(cone_params, tmp_path)
 
@@ -317,7 +317,7 @@ def test_download_skymodel_panstarrs(cone_params, tmp_path, mocker):
 
     mock_response.to_table = mock_to_table
     mocker.patch(
-        "lsmtool.download_skymodel.pyvo.conesearch", return_value=mock_response
+        "lsmtool.skymodel.download.pyvo.conesearch", return_value=mock_response
     )
 
     # Act
@@ -342,7 +342,7 @@ def test_download_skymodel_panstarrs_not_ok(cone_params, tmp_path, mocker):
     mock_response.status = ["NOT_OK"]
     mock_response.to_table = [{}]
     mocker.patch(
-        "lsmtool.download_skymodel.pyvo.conesearch", return_value=mock_response
+        "lsmtool.skymodel.download.pyvo.conesearch", return_value=mock_response
     )
 
     # Act
@@ -362,10 +362,10 @@ def test_download_skymodel_panstarrs_request_exception(
     skymodel_path = tmp_path / "panstarrs.sky"
 
     mocker.patch(
-        "lsmtool.download_skymodel.pyvo.conesearch",
+        "lsmtool.skymodel.download.pyvo.conesearch",
         side_effect=pyvo.dal.exceptions.DALServiceError("network error"),
     )
-    mock_warning = mocker.patch("lsmtool.download_skymodel.logger.warning")
+    mock_warning = mocker.patch("lsmtool.skymodel.download.logger.warning")
 
     # Act
     success = download_skymodel_panstarrs(cone_params, str(skymodel_path))
@@ -397,7 +397,7 @@ def test_download_skymodel_catalog(
     cone_params = {"ra": ra, "dec": dec, "radius": radius}
 
     # Act
-    mocker.patch("lsmtool.download_skymodel.SkyModel", new=mock_sky_model_class)
+    mocker.patch("lsmtool.skymodel.download.SkyModel", new=mock_sky_model_class)
     success = download_skymodel_catalog(cone_params, survey, str(skymodel_path))
 
     # Assert
@@ -417,7 +417,7 @@ def test_download_skymodel_catalog_empty_result(cone_params, tmp_path, mocker):
         encoding="utf-8",
     )
     mocker.patch(
-        "lsmtool.download_skymodel.SkyModel",
+        "lsmtool.skymodel.download.SkyModel",
         return_value=mock_model,
     )
 
@@ -450,15 +450,15 @@ def test_download_skymodel_from_survey(
 
     # Mock sucessful download attempt on first try
     mocker.patch(
-        "lsmtool.download_skymodel.download_skymodel_catalog",
+        "lsmtool.skymodel.download.download_skymodel_catalog",
         side_effect=[True],
     )
     mocker.patch(
-        "lsmtool.download_skymodel.download_skymodel_panstarrs",
+        "lsmtool.skymodel.download.download_skymodel_panstarrs",
         side_effect=[True],
     )
     mocker.patch(
-        "lsmtool.download_skymodel.check_lotss_coverage", side_effect=[True]
+        "lsmtool.skymodel.download.check_lotss_coverage", side_effect=[True]
     )
     # Act
     with caplog.at_level("INFO"):
@@ -489,11 +489,11 @@ def test_download_skymodel_from_survey_retries(
 
     # Mock failed download attempts for the first (max_tries - 1) tries
     mocker.patch(
-        "lsmtool.download_skymodel.download_skymodel_catalog",
+        "lsmtool.skymodel.download.download_skymodel_catalog",
         side_effect=[False] * retries + [True],
     )
     mocker.patch(
-        "lsmtool.download_skymodel.download_skymodel_panstarrs",
+        "lsmtool.skymodel.download.download_skymodel_panstarrs",
         side_effect=[False] * retries + [True],
     )
     # Act
@@ -539,11 +539,11 @@ def test_download_skymodel_from_survey_all_retries_fail(
 
     # Mock failed download attempts for all tries
     mocker.patch(
-        "lsmtool.download_skymodel.download_skymodel_catalog",
+        "lsmtool.skymodel.download.download_skymodel_catalog",
         side_effect=[False] * (retries + 1),
     )
     mocker.patch(
-        "lsmtool.download_skymodel.download_skymodel_panstarrs",
+        "lsmtool.skymodel.download.download_skymodel_panstarrs",
         side_effect=[False] * (retries + 1),
     )
     # Act
@@ -585,10 +585,10 @@ def test_get_lotss_moc(tmp_path, mocker, mock_moc):
     mock_response.content = b"fake-moc-content"
     mock_response.raise_for_status.return_value = None
     mocker.patch(
-        "lsmtool.download_skymodel.requests.get", return_value=mock_response
+        "lsmtool.skymodel.download.requests.get", return_value=mock_response
     )
     mocker.patch(
-        "lsmtool.download_skymodel.mocpy.MOC.from_fits", return_value=mock_moc
+        "lsmtool.skymodel.download.mocpy.MOC.from_fits", return_value=mock_moc
     )
 
     moc = _get_lotss_moc(skymodel_path)
@@ -604,7 +604,7 @@ def test_get_lotss_moc_download_failure(tmp_path, mocker):
 
     skymodel_path = tmp_path / "lotss_sky.model"
     mocker.patch(
-        "lsmtool.download_skymodel.requests.get",
+        "lsmtool.skymodel.download.requests.get",
         side_effect=requests.exceptions.RequestException("download failed"),
     )
 
@@ -617,7 +617,7 @@ def test_download_skymodel_raises_if_output_missing(tmp_path, mocker):
 
     cone_params = {"ra": 10.75, "dec": 5.34, "radius": 0.5}
     skymodel_path = tmp_path / "missing_sky.model"
-    mocker.patch("lsmtool.download_skymodel.download_skymodel_from_survey")
+    mocker.patch("lsmtool.skymodel.download.download_skymodel_from_survey")
 
     with pytest.raises(IOError):
         download_skymodel(
@@ -682,7 +682,7 @@ def test_group_sources_into_single_direction(tmp_path, mocker):
 
     mock_skymodel = mocker.Mock()
     mocker.patch(
-        "lsmtool.download_skymodel.lsmtool.load", return_value=mock_skymodel
+        "lsmtool.skymodel.download.lsmtool.load", return_value=mock_skymodel
     )
 
     _group_sources_into_single_direction(str(skymodel_path), target_name)
