@@ -140,11 +140,11 @@ class TestFacet:
     def facet_class(self, request):
         return request.param
 
-    @pytest.fixture()
+    @pytest.fixture
     def constructor_kws(self, facet_class):
         return self._constructor_kws[facet_class]
 
-    @pytest.fixture()
+    @pytest.fixture
     def expected_namespace(self, facet_class):
         return self._expected_namespace[facet_class]
 
@@ -185,7 +185,7 @@ class TestFacet:
             )
 
     # ------------------------------------------------------------------------ #
-    @pytest.fixture()
+    @pytest.fixture
     def facet(self, mocker):
         """
         Fixture to create a facet for testing.
@@ -202,7 +202,7 @@ class TestFacet:
 
         return facet
 
-    @pytest.fixture()
+    @pytest.fixture
     def mock_download_panstarrs(self, mocker, request, facet):
         """
         Fixture to mock the download_panstarrs method of the
@@ -356,7 +356,7 @@ class TestDS9RegionFile:
         """
         return test_data_path / request.param
 
-    @pytest.fixture()
+    @pytest.fixture
     def expected_facet_attributes(self, ds9_region_file):
         if ds9_region_file.name == "test.reg":
             return [
@@ -1517,3 +1517,40 @@ def test_split_large_facets_handles_ra_wrap(tmp_path):
         assert facet.moc.contains_skycoords(
             SkyCoord(point[0], point[1], unit="deg")
         )[0]
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        pytest.param("single", id="single patch"),
+        pytest.param("every", id="multiple patches"),
+    ],
+)
+def test_facet_write(tmp_path, sky_no_patches, group):
+    """Write ds9 facet file."""
+
+    # Note: differences in the libraries used can cause slight differences in
+    # the resulting facet file, so it is not possible to compare with a
+    # reference file. Instead, we just check that the file exists.
+
+    facet_path = tmp_path / "facet.reg"
+    sky_no_patches.group(group)
+    sky_no_patches.write(facet_path, format="facet", clobber=True)
+
+    # check that the file exists
+    assert facet_path.is_file()
+
+
+def test_facet_write_custom_patch_positions(tmp_path, sky_no_patches):
+    """
+    Test that we can write a skymodel after setting the patch positions with
+    custom unitless values (which are assumed to be in degrees).
+    """
+
+    facet_path = tmp_path / "facet.reg"
+    sky_no_patches.group("single")
+    sky_no_patches.setPatchPositions({"Patch": [263, 52]})
+    sky_no_patches.write(facet_path, format="facet", clobber=True)
+
+    # check that the file exists
+    assert facet_path.is_file()
