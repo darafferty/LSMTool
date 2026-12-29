@@ -158,7 +158,7 @@ docstring-code-format = true
     "S101",    # Use of `assert` detected
     "S108",    # Probable insecure usage of temporary file or directory
 ]
-"lsmtool/skymodel.py" = [
+"lsmtool/skymodel/*.py" = [
     "N802",    # Function names should be lowercase
     "PLR0912", # Too many branches in function definition
     "PLR0913", # Too many arguments in function definition
