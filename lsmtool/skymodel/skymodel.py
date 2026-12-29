@@ -20,18 +20,18 @@ from astropy.table import Column, Table
 from astropy.wcs import WCS
 
 # relative
-from . import operations, tableio
-from .operations_lib import (
+from .. import operations, tableio
+from ..operations_lib import (
     apply_beam as apply_beam_operation,
 )
-from .operations_lib import (
+from ..operations_lib import (
     calculateSeparation,
     gaussian_fcn,
     make_template_image,
     make_wcs,
     normalize_ra_dec,
 )
-from .tableio import createTable, processFormatString, processLine
+from ..tableio import createTable, processFormatString, processLine
 
 
 class SkyModel(object):
