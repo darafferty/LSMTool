@@ -13,7 +13,7 @@ import requests
 from conftest import copy_test_data
 
 import lsmtool
-from lsmtool.download_skymodel import (
+from lsmtool.skymodel.download import (
     _check_moc_coverage,
     _download_not_required,
     _get_lotss_moc,

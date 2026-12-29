@@ -20,10 +20,10 @@ from shapely.ops import split as split_shape
 
 from . import tableio
 from .constants import WCS_ORIGIN, WCS_PIXEL_SCALE
-from .download_skymodel import download_skymodel
 from .io import check_file_exists, load
 from .operations_lib import make_wcs, normalize_ra_dec
 from .skymodel import SkyModel
+from .skymodel.download import download_skymodel
 
 # Module constants
 # ---------------------------------------------------------------------------- #
