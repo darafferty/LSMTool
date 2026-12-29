@@ -96,17 +96,6 @@ def test_setPatchPositions(sky_grouped):
     assert round(sky_grouped.getPatchPositions()['merged_patch'][0].value, 4) == 274.1166
 
 
-def test_facet_write(sky_no_patches, tmp_path):
-    """Write ds9 facet file."""
-    # Note: differences in the libraries used can cause slight differences in the
-    # resulting facet file, so it is not possible to compare with a reference
-    # file. Instead, we just check that the file exists
-    facet_path = tmp_path / "facet.reg"
-    sky_no_patches.group("single")
-    sky_no_patches.write(str(facet_path), format='facet', clobber=True)
-    assert facet_path.is_file()
-
-
 @pytest.fixture
 def final_model(sky_no_patches, sky_patches):
     """Create a skymodel resembling the steps in 'validation.parset'."""

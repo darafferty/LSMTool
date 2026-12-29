@@ -12,10 +12,17 @@ makesourcedb format are registered with astropy upon import.
 # NOTE: tableio import below registers makesourcedb reader/writer in
 # astropy.table
 
+from astropy.io import registry
+from astropy.table import Table
+
 from . import _logging as logger
-from . import io, tableio, utils
+from . import facet, io, tableio, utils
 from .io import load
 
 __all__ = ["io", "utils", "load", "tableio"]
 
 logger.setLevel("info")
+
+
+# registers facet region writer
+registry.register_writer("facet", Table, facet.write_region)
